@@ -59,6 +59,7 @@ Closed issues are moved to `done/`.
 | [287](open/287-src-issue-rs-を役割ごとのモジュールに分ける.md) | open | medium | src/issue.rs を役割ごとのモジュールに分ける |
 | [288](open/288-done-pending-in-progress-の重複したコマンド実装を共通化する.md) | open | medium | done・pending・in-progress の重複したコマンド実装を共通化する |
 | [289](open/289-frontmatter-の読み書きを-yaml-の構文木にそろえる.md) | open | medium | frontmatter の読み書きを YAML の構文木にそろえる |
+| [290](open/290-内部構成を層に分け-依存の向きを-architecture-md-で定める.md) | open | high | 内部構成を層に分け、依存の向きを ARCHITECTURE.md で定める |
 
 ---
 
