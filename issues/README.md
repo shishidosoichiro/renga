@@ -55,6 +55,10 @@ Closed issues are moved to `done/`.
 | [275](open/275-validate-が-status-キーを行頭の文字列で探しており-yaml-として.md) | open | low | validate が status キーを行頭の文字列で探しており、YAML として判定していない |
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [285](open/285-reopen-が-done-の-issue-を探すとき-アルファベット順に頼らな.md) | open | low | reopen が done の issue を探すとき、アルファベット順に頼らない |
+| [286](open/286-ライブラリとして公開する範囲を絞り-内部の変更が破壊的.md) | open | high | ライブラリとして公開する範囲を絞り、内部の変更が破壊的変更にならないようにする |
+| [287](open/287-src-issue-rs-を役割ごとのモジュールに分ける.md) | open | medium | src/issue.rs を役割ごとのモジュールに分ける |
+| [288](open/288-done-pending-in-progress-の重複したコマンド実装を共通化する.md) | open | medium | done・pending・in-progress の重複したコマンド実装を共通化する |
+| [289](open/289-frontmatter-の読み書きを-yaml-の構文木にそろえる.md) | open | medium | frontmatter の読み書きを YAML の構文木にそろえる |
 
 ---
 

@@ -1,0 +1,24 @@
+---
+type: Issue
+schema_version: 1
+status: open
+priority: medium
+area: core
+labels: []
+---
+
+# done・pending・in-progress の重複したコマンド実装を共通化する
+
+## 問題
+
+`src/commands/done.rs`・`pending.rs`・`in_progress.rs` は、ほぼ同じコードの複製になっている。`done.rs` と `pending.rs` の差分は、引数の型名・状態の文字列・コメントだけだった（2026-10-09 に diff で確認）。
+
+バグを直すときは、3か所を同じように直す必要がある。直し漏れると、コマンドごとに挙動がずれる。
+
+## 進め方（案）
+
+- 状態を受け取る共通の関数（例: `transition(ids, status, ctx)`）に寄せ、3つのコマンドはそれを呼ぶだけにする
+- `reopen` は探し方が違う（done も含めて探す）ので、共通化できる範囲を確かめてから決める
+- #286 を先に済ませる。
+- 振る舞いは変えない（`refactor:`）。integration テストがそのまま通ることで確かめる
+
