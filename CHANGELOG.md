@@ -1,6 +1,11 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.19.0] - 2026-12-18
+
+### 🚀 Features
+
+- [`1c7711f`] Record when issues are created, started, and closed
 ## [0.18.0] - 2026-10-09
 
 ### 🚀 Features
