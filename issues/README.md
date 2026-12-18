@@ -28,6 +28,7 @@ Closed issues are moved to `done/`.
 |---|---|---|---|
 | [260](open/260-ci-release-workflow-s-macos-13-build-job-never-starts-and-times-out-after-24h.md) | open | medium | ci: release workflow's macos-13 build job never starts and times out after 24h |
 | [278](open/278-ci-の-clippy-を-all-targets-で実行する.md) | open | medium | CI の clippy を --all-targets で実行する |
+| [293](open/293-依存の更新を自動化する-renovate-か-dependabot.md) | open | medium | 依存の更新を自動化する（Renovate か Dependabot） |
 
 ---
 
@@ -60,6 +61,7 @@ Closed issues are moved to `done/`.
 | [288](open/288-done-pending-in-progress-の重複したコマンド実装を共通化する.md) | open | medium | done・pending・in-progress の重複したコマンド実装を共通化する |
 | [289](open/289-frontmatter-の読み書きを-yaml-の構文木にそろえる.md) | open | medium | frontmatter の読み書きを YAML の構文木にそろえる |
 | [290](open/290-内部構成を層に分け-依存の向きを-architecture-md-で定める.md) | open | high | 内部構成を層に分け、依存の向きを ARCHITECTURE.md で定める |
+| [292](open/292-walkdir-を-3-x-に上げる.md) | open | medium | walkdir を 3.x に上げる |
 
 ---
 
