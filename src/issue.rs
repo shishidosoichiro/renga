@@ -854,8 +854,9 @@ fn edit_frontmatter(content: &str, edit: impl FnOnce(&yaml_edit::Mapping)) -> Re
     if !fm.ends_with('\n') {
         fm.push('\n');
     }
-    // Never write what the reader cannot parse back. yaml-edit 0.3 renders
-    // some values invalidly (e.g. a string with a line break inside `[ ]`).
+    // Never write what the reader cannot parse back. yaml-edit before 0.3.6
+    // rendered some values invalidly (e.g. a string with a line break inside
+    // `[ ]`), and Cargo.toml still accepts those versions.
     serde_yaml::from_str::<serde_yaml::Value>(&fm)
         .map_err(|e| anyhow::anyhow!("editing the frontmatter would produce invalid YAML: {e}"))?;
     Ok(format!("---\n{fm}{after}"))
@@ -2088,11 +2089,16 @@ mod tests {
     }
 
     #[test]
-    fn set_frontmatter_labels_refuses_a_label_with_a_line_break() {
+    fn set_frontmatter_labels_never_writes_a_label_it_cannot_read_back() {
         // Only a hand-edited file can hold such a label; validate_label rejects
-        // new ones. The edit must fail rather than write invalid YAML.
+        // new ones. yaml-edit before 0.3.6 rendered it as invalid YAML, which
+        // the edit must refuse; later versions quote it. Either way, the file
+        // must never end up with a label that reads back differently.
         let content = "---\nstatus: open\nlabels: [old]\n---\n\n# T\n";
-        assert!(set_frontmatter_labels(content, &["a\nb".to_string()]).is_err());
+        if let Ok(updated) = set_frontmatter_labels(content, &["a\nb".to_string()]) {
+            let issue = Issue::parse(Path::new("1-t.md"), &updated).unwrap();
+            assert_eq!(issue.labels, ["a\nb"]);
+        }
     }
 
     #[test]
