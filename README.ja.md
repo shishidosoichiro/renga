@@ -150,6 +150,9 @@ reopen せずに done issue のフィールド（label・assignee・milestone・
 # JSON 出力を jq にパイプする
 renga list --json | jq '.[] | select(.area == "auth")'
 
+# 完了した issue の作成・着手・完了の日時（不明なら null）
+renga list --status done --json | jq '.[] | {id, created_at, started_at, closed_at}'
+
 # JSON 入力はスクリプトや AI エージェントで使いやすい
 printf '%s\n' '{"title":"Bug","area":"cli","labels":["bug"],"body":"details"}' | renga create --json
 printf '%s\n' '{"priority":"high","add_labels":["urgent"]}' | renga update 1 --json

@@ -178,6 +178,9 @@ mod tests {
             labels: vec![],
             milestone: None,
             assignee: None,
+            created_at: None,
+            started_at: None,
+            closed_at: None,
             title: title.to_string(),
             raw_content: String::new(),
         }

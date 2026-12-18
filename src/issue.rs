@@ -153,6 +153,9 @@ struct FrontmatterRaw {
     labels: Vec<String>,
     milestone: Option<String>,
     assignee: Option<String>,
+    created_at: Option<String>,
+    started_at: Option<String>,
+    closed_at: Option<String>,
 }
 
 /// A parsed issue file.
@@ -184,6 +187,23 @@ pub struct Issue {
     pub milestone: Option<String>,
     /// Assignee responsible for the issue (e.g. `"alice"`, `"app-implementer"`). Optional.
     pub assignee: Option<String>,
+    /// When the issue was created (`created_at` field), as written in the
+    /// file. renga writes RFC 3339 with the local UTC offset, to the second.
+    ///
+    /// `None` when the field is absent (the issue predates the field).
+    pub created_at: Option<String>,
+    /// When the issue was first moved to `in-progress` (`started_at` field),
+    /// as written in the file.
+    ///
+    /// renga writes it on the first move to `in-progress` and keeps it on
+    /// later moves. `None` when the field is absent.
+    pub started_at: Option<String>,
+    /// When the issue was last closed (`closed_at` field), as written in the
+    /// file.
+    ///
+    /// renga writes it on every move to `done` and removes it on a move to
+    /// any other status. `None` when the field is absent.
+    pub closed_at: Option<String>,
     /// Title extracted from the first `# Heading` line in the body.
     ///
     /// The title lives only in the body — not in frontmatter.
@@ -244,6 +264,9 @@ impl Issue {
             labels: fm.labels,
             milestone: fm.milestone,
             assignee: fm.assignee,
+            created_at: fm.created_at,
+            started_at: fm.started_at,
+            closed_at: fm.closed_at,
             title: title_or_stem(body, path),
             raw_content: content.to_string(),
         })
@@ -502,6 +525,9 @@ pub fn all_issues(
                     labels: vec![],
                     milestone: None,
                     assignee: None,
+                    created_at: None,
+                    started_at: None,
+                    closed_at: None,
                     title: title_or_stem(title_src, &path),
                     raw_content: content,
                 }
@@ -872,15 +898,76 @@ pub fn remove_frontmatter_field(content: &str, field: &str) -> Result<String> {
     })
 }
 
+/// The frontmatter field that records when an issue was created.
+pub(crate) const CREATED_AT: &str = "created_at";
+/// The frontmatter field that records when an issue was first started.
+pub(crate) const STARTED_AT: &str = "started_at";
+/// The frontmatter field that records when an issue was last closed.
+pub(crate) const CLOSED_AT: &str = "closed_at";
+
+/// The current time as RFC 3339 with the local UTC offset, to the second
+/// (e.g. `2026-12-18T14:03:00+09:00`).
+///
+/// The offset comes from the system time zone; when it cannot be found, the
+/// time is written in UTC (`+00:00`).
+pub(crate) fn now_rfc3339() -> String {
+    jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%dT%H:%M:%S%:z")
+        .to_string()
+}
+
+/// Set `status` and the fields that record when the status changed.
+///
+/// `now` is written as is; callers pass [`now_rfc3339`].
+///
+/// - `in-progress` writes `started_at`, unless it already holds a value:
+///   the first start is kept.
+/// - `done` writes `closed_at`, replacing an earlier value.
+/// - Any other status removes `closed_at`, so `closed_at` is present only
+///   while the issue is done.
+///
+/// See `edit_frontmatter` for what is preserved and when this fails.
+pub(crate) fn set_status_and_times(content: &str, status: Status, now: &str) -> Result<String> {
+    edit_frontmatter(content, |m| {
+        m.set("status", status.to_string());
+        match status {
+            Status::Done => m.set(CLOSED_AT, now),
+            Status::InProgress => {
+                if !has_value(m, STARTED_AT) {
+                    m.set(STARTED_AT, now);
+                }
+                m.remove(CLOSED_AT);
+            }
+            Status::Open | Status::Pending | Status::Unknown => {
+                m.remove(CLOSED_AT);
+            }
+        }
+    })
+}
+
+/// Whether `field` is present with a value: not `null`, `~`, or an empty
+/// string (quoted or not).
+fn has_value(m: &yaml_edit::Mapping, field: &str) -> bool {
+    m.get(field).is_some_and(|v| match v.as_scalar() {
+        Some(s) => !s.is_null() && !s.as_string().is_empty(),
+        None => true,
+    })
+}
+
 /// Set `status` for a status transition (`done`, `pending`, `in-progress`,
-/// `reopen`).
+/// `reopen`), and record when it happened (see [`set_status_and_times`]).
 ///
 /// These commands must keep working on an issue whose frontmatter cannot be
 /// edited as YAML (issue #232): the file is still moved to its new status
 /// directory. In that case the content is returned unchanged with a warning,
 /// since rewriting invalid YAML line by line would only leave it invalid.
-pub(crate) fn set_status_for_transition(content: &str, path: &Path, status: &str) -> String {
-    match set_frontmatter_field(content, "status", status) {
+pub(crate) fn set_status_for_transition(
+    content: &str,
+    path: &Path,
+    status: Status,
+    now: &str,
+) -> String {
+    match set_status_and_times(content, status, now) {
         Ok(updated) => updated,
         Err(e) => {
             eprintln!(
@@ -2090,5 +2177,116 @@ mod tests {
         }
         let found = find_issue(dir.path(), "1", true).unwrap().unwrap();
         assert!(found.ends_with("core/done/1-foo.md"), "{}", found.display());
+    }
+
+    // ── status change times ──────────────────────────────────────────────────
+
+    const T1: &str = "2026-12-18T09:00:00+09:00";
+    const T2: &str = "2026-12-19T10:30:00+09:00";
+
+    fn fm_value(content: &str, field: &str) -> Option<String> {
+        let (fm, _) = split_frontmatter(content)?;
+        let map: serde_yaml::Mapping = serde_yaml::from_str(fm).ok()?;
+        map.get(field)?.as_str().map(str::to_owned)
+    }
+
+    #[test]
+    fn in_progress_writes_started_at_the_first_time() {
+        let content = "---\nstatus: open\n---\n\n# T\n";
+        let updated = set_status_and_times(content, Status::InProgress, T1).unwrap();
+        assert_eq!(fm_value(&updated, "status").as_deref(), Some("in-progress"));
+        assert_eq!(fm_value(&updated, STARTED_AT).as_deref(), Some(T1));
+        assert_eq!(fm_value(&updated, CLOSED_AT), None);
+    }
+
+    #[test]
+    fn in_progress_keeps_an_earlier_started_at() {
+        let content = format!("---\nstatus: pending\nstarted_at: {T1}\n---\n\n# T\n");
+        let updated = set_status_and_times(&content, Status::InProgress, T2).unwrap();
+        assert_eq!(fm_value(&updated, STARTED_AT).as_deref(), Some(T1));
+    }
+
+    #[test]
+    fn in_progress_fills_a_started_at_left_empty() {
+        for empty in ["", " ~", " null", " ''", " \"\""] {
+            let content = format!("---\nstatus: open\nstarted_at:{empty}\n---\n\n# T\n");
+            let updated = set_status_and_times(&content, Status::InProgress, T1).unwrap();
+            assert_eq!(
+                fm_value(&updated, STARTED_AT).as_deref(),
+                Some(T1),
+                "{empty:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn done_writes_closed_at_and_keeps_started_at() {
+        let content = format!("---\nstatus: in-progress\nstarted_at: {T1}\n---\n\n# T\n");
+        let updated = set_status_and_times(&content, Status::Done, T2).unwrap();
+        assert_eq!(fm_value(&updated, "status").as_deref(), Some("done"));
+        assert_eq!(fm_value(&updated, STARTED_AT).as_deref(), Some(T1));
+        assert_eq!(fm_value(&updated, CLOSED_AT).as_deref(), Some(T2));
+    }
+
+    #[test]
+    fn done_without_a_start_leaves_started_at_absent() {
+        let content = "---\nstatus: open\n---\n\n# T\n";
+        let updated = set_status_and_times(content, Status::Done, T1).unwrap();
+        assert_eq!(fm_value(&updated, STARTED_AT), None);
+        assert_eq!(fm_value(&updated, CLOSED_AT).as_deref(), Some(T1));
+    }
+
+    #[test]
+    fn done_replaces_an_earlier_closed_at() {
+        let content = format!("---\nstatus: open\nclosed_at: {T1}\n---\n\n# T\n");
+        let updated = set_status_and_times(&content, Status::Done, T2).unwrap();
+        assert_eq!(fm_value(&updated, CLOSED_AT).as_deref(), Some(T2));
+    }
+
+    #[test]
+    fn leaving_done_removes_closed_at_and_keeps_the_other_times() {
+        for status in [Status::Open, Status::Pending, Status::InProgress] {
+            let content = format!(
+                "---\nstatus: done\ncreated_at: {T1}\nstarted_at: {T1}\nclosed_at: {T2}\n---\n\n# T\n"
+            );
+            let updated = set_status_and_times(&content, status, T2).unwrap();
+            assert_eq!(fm_value(&updated, CLOSED_AT), None, "{status}");
+            assert_eq!(
+                fm_value(&updated, CREATED_AT).as_deref(),
+                Some(T1),
+                "{status}"
+            );
+            assert_eq!(
+                fm_value(&updated, STARTED_AT).as_deref(),
+                Some(T1),
+                "{status}"
+            );
+        }
+    }
+
+    #[test]
+    fn transition_on_invalid_yaml_leaves_content_unchanged() {
+        let content = "---\nstatus: [open\n---\n\n# T\n";
+        let updated = set_status_for_transition(content, Path::new("1-t.md"), Status::Done, T1);
+        assert_eq!(updated, content);
+    }
+
+    #[test]
+    fn parse_reads_the_status_change_times() {
+        let content = format!(
+            "---\nstatus: done\ncreated_at: {T1}\nstarted_at: {T1}\nclosed_at: {T2}\n---\n\n# T\n"
+        );
+        let issue = Issue::parse(Path::new("1-t.md"), &content).unwrap();
+        assert_eq!(issue.created_at.as_deref(), Some(T1));
+        assert_eq!(issue.started_at.as_deref(), Some(T1));
+        assert_eq!(issue.closed_at.as_deref(), Some(T2));
+    }
+
+    #[test]
+    fn now_rfc3339_has_seconds_and_an_offset() {
+        let now = now_rfc3339();
+        let ts: jiff::Timestamp = now.parse().unwrap();
+        assert_eq!(ts.subsec_nanosecond(), 0);
+        assert_eq!(now.len(), "2026-12-18T09:00:00+09:00".len(), "{now}");
     }
 }

@@ -29,6 +29,9 @@ pub fn run(args: ShowArgs, ctx: &Context) -> Result<()> {
             labels: &'a [String],
             milestone: Option<&'a str>,
             assignee: Option<&'a str>,
+            created_at: Option<&'a str>,
+            started_at: Option<&'a str>,
+            closed_at: Option<&'a str>,
             title: &'a str,
         }
 
@@ -58,6 +61,9 @@ pub fn run(args: ShowArgs, ctx: &Context) -> Result<()> {
             labels: &issue.labels,
             milestone: issue.milestone.as_deref(),
             assignee: issue.assignee.as_deref(),
+            created_at: issue.created_at.as_deref(),
+            started_at: issue.started_at.as_deref(),
+            closed_at: issue.closed_at.as_deref(),
             title: &issue.title,
         };
         println!("{}", serde_json::to_string_pretty(&row)?);

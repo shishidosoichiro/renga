@@ -18,3 +18,5 @@ With filters:
 ```
 renga list --json --status open --area <area>
 ```
+
+Each issue in the JSON includes `created_at`, `started_at` (first move to in-progress), and `closed_at` (last close; only while done), as RFC 3339 times with an offset, or `null` when unknown.

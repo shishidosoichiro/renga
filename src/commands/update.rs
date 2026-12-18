@@ -8,10 +8,10 @@ use serde::Deserialize;
 use crate::{
     cli::UpdateArgs,
     issue::{
-        convert_flat_to_dir, find_editable_issue, is_dir_based, issue_root, relocate_issue,
-        remove_frontmatter_field, replace_or_prepend_heading, set_frontmatter_field,
-        set_frontmatter_labels, split_frontmatter, validate_area_for_group_by, validate_label,
-        validate_label_chars, Issue,
+        convert_flat_to_dir, find_editable_issue, is_dir_based, issue_root, now_rfc3339,
+        relocate_issue, remove_frontmatter_field, replace_or_prepend_heading,
+        set_frontmatter_field, set_frontmatter_labels, set_status_and_times, split_frontmatter,
+        validate_area_for_group_by, validate_label, validate_label_chars, Issue,
     },
     readme, Context, FbimError,
 };
@@ -81,7 +81,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         content = set_frontmatter_field(&content, "area", area)?;
     }
     if let Some(status) = &input.status {
-        content = set_frontmatter_field(&content, "status", status)?;
+        content = set_status_and_times(&content, status.parse()?, &now_rfc3339())?;
     }
     if let Some(milestone) = &input.milestone {
         content = if milestone.is_empty() {

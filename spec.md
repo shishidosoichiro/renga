@@ -62,6 +62,9 @@ area: area-name             # optional (e.g. core, cli, docs)
 labels: []
 milestone: v1.0             # optional (e.g. v1.0, 2026-Q3, sprint-3)
 assignee: alice             # optional (who is responsible for this issue)
+created_at: 2026-12-18T14:03:00+09:00  # written by renga (see below)
+started_at: 2026-12-18T15:10:42+09:00  # written by renga (see below)
+closed_at: 2026-12-19T11:02:05+09:00   # written by renga (see below)
 ---
 ```
 
@@ -74,6 +77,31 @@ The `status` frontmatter field is the authoritative source of issue status. Per-
 `type` marks the file as an issue for tools that read [Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) documents, where `type` is the only required key. New files include `type: Issue`. renga does not require the field when reading. `renga migrate` adds `type: Issue` as the first frontmatter key of every issue whose frontmatter has no `type` key; it leaves unchanged files with an existing `type` (whatever its value), files without parseable frontmatter, and files whose frontmatter holds no keys.
 
 `area`, `priority`, `milestone`, and `assignee` fields are optional even when frontmatter is present. Omitting `area` places the issue in no group (shown without a heading in `issues/README.md`). Omitting `priority` defaults to `medium`. Omitting `milestone` means the issue belongs to no milestone. Omitting `assignee` means no one is assigned.
+
+**Status change times**
+
+renga records three times in frontmatter. Each value is an [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) date-time, to the second, with the UTC offset of the system time zone when it was written (e.g. `2026-12-18T14:03:00+09:00`). When the system time zone cannot be found, renga writes UTC (`+00:00`).
+
+| Field | Meaning |
+|---|---|
+| `created_at` | When the issue was created. |
+| `started_at` | When the issue was first moved to `in-progress`. |
+| `closed_at` | When the issue was last moved to `done`. |
+
+renga keeps one value per field, not a history:
+
+| Command | `created_at` | `started_at` | `closed_at` |
+|---|---|---|---|
+| `create` | Written | — | — |
+| `in-progress`, `update --status in-progress` | — | Written only when absent or empty; a later start keeps the first value | Removed |
+| `done` | — | Unchanged (stays absent if the issue was never started) | Written, replacing an earlier value |
+| `pending`, `reopen`, `update --status open\|pending` | — | Unchanged | Removed |
+
+So `closed_at` is present only while the issue is `done`, and `closed_at` minus `started_at` covers the whole time from the first start to the last close, including any rework after a reopen.
+
+The fields are optional. An issue created before renga recorded them has none of them, and renga does not fill them in: they mean "unknown". renga writes the times but never sets them from `create --json`, `update`, or a flag; to correct one, edit the file (`renga edit`). renga reads any string as written and does not check that it is a date-time; a value that is not a string, such as a list, makes the issue unreadable, as for `milestone` and `assignee`. A transition on frontmatter that cannot be edited as YAML moves the file without writing the times (see the warning described under Commands).
+
+`renga list --json` and `renga show --json` output `created_at`, `started_at`, and `closed_at` as written in the file, or `null` when the field is absent.
 
 **status values**
 
@@ -109,6 +137,7 @@ status: open
 priority: medium
 area: area-name
 labels: []
+created_at: 2026-12-18T14:03:00+09:00
 ---
 
 # Title

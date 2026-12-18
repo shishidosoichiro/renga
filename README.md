@@ -150,6 +150,9 @@ without reopening it first.
 # JSON output can be piped to jq
 renga list --json | jq '.[] | select(.area == "auth")'
 
+# When each closed issue was created, started, and closed (null when unknown)
+renga list --status done --json | jq '.[] | {id, created_at, started_at, closed_at}'
+
 # JSON input is useful for scripts and AI agents
 printf '%s\n' '{"title":"Bug","area":"cli","labels":["bug"],"body":"details"}' | renga create --json
 printf '%s\n' '{"priority":"high","add_labels":["urgent"]}' | renga update 1 --json

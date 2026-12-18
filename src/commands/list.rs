@@ -51,6 +51,9 @@ pub fn run(args: ListArgs, ctx: &Context) -> Result<()> {
             labels: &'a [String],
             milestone: Option<&'a str>,
             assignee: Option<&'a str>,
+            created_at: Option<&'a str>,
+            started_at: Option<&'a str>,
+            closed_at: Option<&'a str>,
             title: &'a str,
         }
 
@@ -82,6 +85,9 @@ pub fn run(args: ListArgs, ctx: &Context) -> Result<()> {
                 labels: &i.labels,
                 milestone: i.milestone.as_deref(),
                 assignee: i.assignee.as_deref(),
+                created_at: i.created_at.as_deref(),
+                started_at: i.started_at.as_deref(),
+                closed_at: i.closed_at.as_deref(),
                 title: &i.title,
             })
             .collect();

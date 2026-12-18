@@ -12,3 +12,5 @@ Use `--json` when accessing structured fields (status, area, labels, etc.) progr
 ```
 renga show <ID> --json
 ```
+
+The JSON includes `created_at`, `started_at` (first move to in-progress), and `closed_at` (last close; only while done), as RFC 3339 times with an offset, or `null` when unknown.

@@ -3336,10 +3336,13 @@ fn frontmatter_comments_and_unknown_keys_survive_done_and_update() {
         .success();
     renga(&dir).args(["done", "1"]).assert().success();
     let content = fs::read_to_string(dir.path().join("issues/done/1-notes.md")).unwrap();
+    // `done` adds `closed_at` after the existing keys.
+    let (before, closed_at) = content.split_once("closed_at: ").unwrap();
     assert_eq!(
-        content,
-        "---\n# keep this\nstatus: done  # why\ncustom: value\nlabels: [a, b]\n---\n\n# Notes\n"
+        before,
+        "---\n# keep this\nstatus: done  # why\ncustom: value\nlabels: [a, b]\n"
     );
+    assert!(closed_at.ends_with("\n---\n\n# Notes\n"), "{closed_at}");
 }
 
 #[test]
@@ -3678,4 +3681,125 @@ fn info_shows_defaults_dir() {
     let output = renga(&dir).args(["info"]).assert().success();
     let stdout = String::from_utf8(output.get_output().stdout.clone()).unwrap();
     assert!(stdout.contains("defaults.dir"));
+}
+
+// ── status change times ───────────────────────────────────────────────────────
+
+fn list_json(dir: &TempDir, status: &str) -> Vec<serde_json::Value> {
+    let out = renga(dir)
+        .args(["list", "--status", status, "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn assert_local_time(value: &serde_json::Value) {
+    let s = value
+        .as_str()
+        .unwrap_or_else(|| panic!("not a string: {value}"));
+    assert!(s.ends_with("+09:00"), "{s}");
+    s.parse::<jiff::Timestamp>().unwrap();
+}
+
+#[test]
+fn lifecycle_records_created_started_and_closed_times() {
+    let dir = setup();
+    for args in [
+        &["create", "Timed"][..],
+        &["in-progress", "1"],
+        &["done", "1"],
+    ] {
+        renga(&dir)
+            .env("TZ", "Asia/Tokyo")
+            .args(args)
+            .assert()
+            .success();
+    }
+
+    let rows = list_json(&dir, "done");
+    assert_eq!(rows.len(), 1);
+    for field in ["created_at", "started_at", "closed_at"] {
+        assert_local_time(&rows[0][field]);
+    }
+
+    let out = renga(&dir).args(["show", "1", "--json"]).output().unwrap();
+    let row: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(row["closed_at"], rows[0]["closed_at"]);
+}
+
+#[test]
+fn reopen_removes_closed_at_and_keeps_started_at() {
+    let dir = setup();
+    for args in [
+        &["create", "Timed"][..],
+        &["in-progress", "1"],
+        &["done", "1"],
+        &["reopen", "1"],
+    ] {
+        renga(&dir).args(args).assert().success();
+    }
+
+    let row = &list_json(&dir, "open")[0];
+    assert!(row["started_at"].is_string(), "{row}");
+    assert!(row["closed_at"].is_null(), "{row}");
+}
+
+#[test]
+fn update_status_in_progress_writes_started_at() {
+    let dir = setup();
+    renga(&dir).args(["create", "Timed"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--status", "in-progress"])
+        .assert()
+        .success();
+
+    let row = &list_json(&dir, "in-progress")[0];
+    assert!(row["started_at"].is_string(), "{row}");
+}
+
+#[test]
+fn issues_without_times_list_them_as_null() {
+    let dir = setup();
+    fs::write(
+        dir.path().join("issues/open/1-old.md"),
+        "---\nstatus: open\n---\n\n# Old\n",
+    )
+    .unwrap();
+
+    let row = &list_json(&dir, "open")[0];
+    for field in ["created_at", "started_at", "closed_at"] {
+        assert!(row[field].is_null(), "{field}: {row}");
+    }
+}
+
+#[test]
+fn pending_keeps_started_at() {
+    let dir = setup();
+    for args in [&["create", "Timed"][..], &["in-progress", "1"]] {
+        renga(&dir).args(args).assert().success();
+    }
+    let started = list_json(&dir, "in-progress")[0]["started_at"].clone();
+    assert!(started.is_string(), "{started}");
+
+    renga(&dir).args(["pending", "1"]).assert().success();
+    let row = &list_json(&dir, "pending")[0];
+    assert_eq!(row["started_at"], started);
+    assert!(row["closed_at"].is_null(), "{row}");
+}
+
+#[test]
+fn json_input_cannot_set_the_times() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "--json"])
+        .write_stdin(r#"{"title":"T","created_at":"2020-01-01T00:00:00+00:00"}"#)
+        .assert()
+        .failure();
+    renga(&dir).args(["create", "T"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--json"])
+        .write_stdin(r#"{"closed_at":"2020-01-01T00:00:00+00:00"}"#)
+        .assert()
+        .failure();
 }

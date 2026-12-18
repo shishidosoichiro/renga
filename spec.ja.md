@@ -62,6 +62,9 @@ area: エリア名              # 省略可能（例: core, cli, docs）
 labels: []
 milestone: v1.0             # 省略可能（例: v1.0, 2026-Q3, sprint-3）
 assignee: alice             # 省略可能（担当者）
+created_at: 2026-12-18T14:03:00+09:00  # renga が書く（後述）
+started_at: 2026-12-18T15:10:42+09:00  # renga が書く（後述）
+closed_at: 2026-12-19T11:02:05+09:00   # renga が書く（後述）
 ---
 ```
 
@@ -74,6 +77,31 @@ assignee: alice             # 省略可能（担当者）
 `type` は、[Open Knowledge Format（OKF）](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) の文書を読むツールに対して、このファイルが issue であることを示す。OKF で必須のキーは `type` だけである。新規作成ファイルには `type: Issue` が含まれる。renga は読み込み時にこのフィールドを必須としない。`renga migrate` は、frontmatter に `type` キーがない issue すべてに、frontmatter の最初のキーとして `type: Issue` を追加する。すでに `type` を持つファイル（値は問わない）、frontmatter を parse できないファイル、frontmatter にキーが1つもないファイルは変更しない。
 
 `area`・`priority`・`milestone`・`assignee` は frontmatter がある場合でも省略可能。`area` を省略すると issue はグループなし扱いになり、`issues/README.md` では見出しなしで表示される。`priority` を省略すると `medium` がデフォルトになる。`milestone` を省略するとどのマイルストーンにも属さない。`assignee` を省略すると担当者なしとなる。
+
+**状態が変わった日時**
+
+renga は frontmatter に3つの日時を記録する。値は [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) の日時で、秒まで持ち、書いた時点のシステムのタイムゾーンの UTC からの時差を付ける（例 `2026-12-18T14:03:00+09:00`）。システムのタイムゾーンが分からないときは UTC（`+00:00`）で書く。
+
+| フィールド | 意味 |
+|---|---|
+| `created_at` | issue を作成した日時 |
+| `started_at` | 最初に `in-progress` にした日時 |
+| `closed_at` | 最後に `done` にした日時 |
+
+各フィールドは値を1つだけ持ち、履歴は持たない。
+
+| コマンド | `created_at` | `started_at` | `closed_at` |
+|---|---|---|---|
+| `create` | 書く | — | — |
+| `in-progress`、`update --status in-progress` | — | 無いときか空のときだけ書く。2回目以降の着手では最初の値を残す | 消す |
+| `done` | — | 変えない（着手していなければ無いまま） | 書く。前の値は上書きする |
+| `pending`、`reopen`、`update --status open\|pending` | — | 変えない | 消す |
+
+このため `closed_at` があるのは `done` の間だけである。`closed_at` から `started_at` を引くと、最初の着手から最後の完了までの時間になる。reopen 後のやり直しの時間も含む。
+
+これらのフィールドは省略可能である。renga が日時を記録する前に作った issue にはどれも無く、renga は埋めない。無いことは「不明」を意味する。renga は日時を自分で書くだけで、`create --json`・`update`・フラグからは設定できない。直すときはファイルを編集する（`renga edit`）。renga は文字列なら書かれたとおりに読み、日時かどうかは確かめない。リストのように文字列でない値があると、`milestone` や `assignee` と同じく、その issue を読めなくなる。frontmatter を YAML として編集できないときは、状態の遷移はファイルを移動するだけで、日時は書かない（「コマンド」の節の警告を参照）。
+
+`renga list --json` と `renga show --json` は、`created_at`・`started_at`・`closed_at` をファイルに書かれたとおりに出す。フィールドが無ければ `null` を出す。
 
 **status の値**
 
@@ -109,6 +137,7 @@ status: open
 priority: medium
 area: エリア名
 labels: []
+created_at: 2026-12-18T14:03:00+09:00
 ---
 
 # タイトル

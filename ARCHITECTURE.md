@@ -46,6 +46,8 @@ The core of renga. The entry points are the `Issue` type, which a file parses in
 
 **Architecture invariant:** frontmatter is edited as YAML through a lossless syntax tree (the `yaml-edit` crate), never as lines of text. Only the values an edit touches change; comments, key order, keys that renga does not know, and the formatting of other keys survive. A value is replaced whole whatever its YAML style, and an edit whose result would not parse back is refused. Frontmatter that is not valid YAML is not edited.
 
+**Architecture invariant:** every status change goes through `set_status_and_times`, which also writes the times a change records (`started_at`, `closed_at`). This keeps `closed_at` present only while an issue is done, whichever command changed the status. The current time is read once per change, by `now_rfc3339`, and passed in, so the rules are tested with fixed times.
+
 **Architecture invariant:** the ID lives only in the file name, and the title lives only in the body's first H1 heading. Neither is stored in frontmatter.
 
 **Architecture invariant:** code that walks the issues tree never descends into a directory-based issue. Files inside it are attachments, even when their names look like issue files.

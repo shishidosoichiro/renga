@@ -140,7 +140,7 @@ renga list [--status open|pending|in-progress|done|unknown] [--area <area>] [--l
 - `--not-label`: Leave out issues with this label. Repeatable; a trailing `*` matches by prefix. Issues without labels are kept.
 - Prefer these flags over `--json | jq` for label conditions.
 - `--milestone`: Filter by milestone.
-- `--json`: Output as JSON for programmatic processing.
+- `--json`: Output as JSON for programmatic processing. Each issue includes `created_at`, `started_at` (first move to in-progress), and `closed_at` (last close; only while done), or `null` when unknown.
 - `--count`: Print only the number of matching issues. Exits 0 even when the number is 0, so compare the number: `[ "$(renga list --label inbox --count)" -eq 0 ]`. Prefer this over `--json | jq length`.
 
 ---

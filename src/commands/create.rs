@@ -8,8 +8,8 @@ use serde::Deserialize;
 use crate::{
     cli::CreateArgs,
     issue::{
-        find_issue, make_slug, next_id, set_frontmatter_field, set_frontmatter_labels,
-        validate_area_for_group_by, validate_label, ISSUE_TYPE,
+        find_issue, make_slug, next_id, now_rfc3339, set_frontmatter_field, set_frontmatter_labels,
+        validate_area_for_group_by, validate_label, CREATED_AT, ISSUE_TYPE,
     },
     readme, Context,
 };
@@ -104,6 +104,7 @@ pub fn run(args: CreateArgs, ctx: &Context) -> Result<()> {
     if let Some(a) = &input.assignee {
         content = set_frontmatter_field(&content, "assignee", a)?;
     }
+    content = set_frontmatter_field(&content, CREATED_AT, &now_rfc3339())?;
 
     std::io::Write::write_all(
         &mut std::fs::OpenOptions::new()
