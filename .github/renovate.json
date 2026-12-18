@@ -1,0 +1,57 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Weekly Cargo.lock maintenance; PRs only for breaking Rust updates, the stable toolchain, and GitHub Actions (pinned to digests). Based on the rust-lang/renovate presets.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
+  "timezone": "Asia/Tokyo",
+  "vulnerabilityAlerts": {
+    "enabled": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "extends": [
+      "schedule:weekly"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Lock file maintenance already picks up semver-compatible Rust updates, so skip separate PRs for them.",
+      "matchCategories": [
+        "rust"
+      ],
+      "matchManagers": [
+        "!rust-toolchain"
+      ],
+      "matchJsonata": [
+        "isBreaking != true"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Only update stable toolchains like 1.95.0.",
+      "matchManagers": [
+        "rust-toolchain"
+      ],
+      "matchCurrentValue": "!/^\\d+\\.\\d+(\\.\\d+)?$/",
+      "enabled": false
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions",
+      "extends": [
+        "schedule:weekly"
+      ]
+    },
+    {
+      "description": "Dependency updates are maintenance, not bug fixes: keep them out of the changelog (config:recommended makes them fix(deps)).",
+      "matchManagers": [
+        "cargo"
+      ],
+      "semanticCommitType": "chore"
+    }
+  ]
+}

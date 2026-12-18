@@ -94,6 +94,17 @@ Use English for the description.
 
 Internal work, issue numbers, and implementation details belong in the commit body, not the subject.
 
+## Dependencies
+
+[Renovate](https://docs.renovatebot.com/) keeps dependencies up to date, configured in `.github/renovate.json`:
+
+- Every Monday before 4 am (Asia/Tokyo), it opens one PR that runs `cargo update` (lock file maintenance). Semver-compatible updates arrive only this way, and `Cargo.toml` is not changed.
+- A breaking update (a new major version, or a new minor version before 1.0) gets its own PR, which also raises the requirement in `Cargo.toml`. Check its changelog before merging. Closing such a PR without merging tells Renovate to ignore that version; to postpone it, leave the PR open.
+- New stable Rust toolchains in `rust-toolchain.toml` get PRs. GitHub Actions updates come in one weekly PR, with actions pinned to commit digests.
+- Commits from these PRs use `chore(deps):`, so they stay out of the changelog.
+
+When a Renovate PR fails CI, find out whether the update broke behaviour that renga relies on, or whether a test pinned down the dependency's old behaviour. Fix it in the same PR.
+
 ## Branching
 
 - `main` — always releasable. Direct commits for small fixes are fine; use a feature branch for anything larger.
