@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: ci
 labels: []
 created_at: 2026-12-20T21:27:01+09:00
+closed_at: 2026-12-20T23:08:55+09:00
 ---
 
 # CI の clippy に --all-targets を付ける
