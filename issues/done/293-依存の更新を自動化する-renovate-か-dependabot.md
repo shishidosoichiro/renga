@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: in-progress
+status: done
 priority: medium
 area: ci
 labels: []
 started_at: 2026-12-19T00:26:29+09:00
+closed_at: 2026-12-20T20:57:50+09:00
 ---
 
 
@@ -28,3 +29,13 @@ renga には依存を自動で更新する仕組みが無い。2026-12-18 に ca
 - Mend の Renovate GitHub App を renga のリポジトリに入れる
 - 脆弱性の修正をすぐ PR にするなら、GitHub のリポジトリ設定で Dependency graph と Dependabot alerts を有効にし、App に alerts の read 権限を与える。範囲内の脆弱性修正は、週一の lockfile の PR を待つことになるかもしれない（vulnerabilityAlerts と enabled: false の組み合わせの挙動は確かめていない）
 - 最初の実行の結果（Dashboard、lockfile の PR、walkdir 3 の PR）を確かめてから close する
+
+## 結果（2026-12-20）
+
+- App を入れた（Mend の Select Mode は Scan and Alert。Scan Only は Renovate を silent にして PR を出さない）。Dependabot alerts も有効にした
+- 最初の実行で Dependency Dashboard（GitHub #3）と次の PR が出た。どちらも CI は通った
+  - GitHub #1: rust-toolchain.toml を 1.100.1 に上げる
+  - GitHub #2: walkdir 3。#292 のとおり閉じずに置く
+- Dashboard を見ると、lockfile の PR は1時間あたりの PR 数の上限で待っている。GitHub Actions は、メジャー版以外とメジャー版の2つの PR に分かれ、スケジュール待ちになっている
+- Renovate はワークフローの `rust 1.95.0` も検出し、GitHub Actions の PR で上げる。rust-toolchain.toml の PR とは別の PR になるので、両方を入れるまで版が食い違う（#294）
+- App が Dependabot alerts を読む権限を持つかは確かめていない
