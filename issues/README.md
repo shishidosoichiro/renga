@@ -22,14 +22,6 @@ Closed issues are moved to `done/`.
 
 ---
 
-## ci
-
-| # | status | priority | title |
-|---|---|---|---|
-| [278](open/278-ci-の-clippy-を-all-targets-で実行する.md) | open | medium | CI の clippy を --all-targets で実行する |
-
----
-
 ## cli
 
 | # | status | priority | title |
