@@ -686,6 +686,22 @@ fn in_progress_sets_status() {
 }
 
 #[test]
+fn readme_index_keeps_in_progress_issues_and_drops_done_ones() {
+    let dir = setup();
+    renga(&dir).args(["create", "Work"]).assert().success();
+    renga(&dir).args(["create", "Finished"]).assert().success();
+    renga(&dir).args(["in-progress", "1"]).assert().success();
+    renga(&dir).args(["done", "2"]).assert().success();
+
+    let index = fs::read_to_string(dir.path().join("issues/README.md")).unwrap();
+    assert!(
+        index.contains("| [1](in-progress/1-work.md) | in-progress |"),
+        "{index}"
+    );
+    assert!(!index.contains("Finished"), "{index}");
+}
+
+#[test]
 fn in_progress_not_found() {
     let dir = setup();
     renga(&dir)

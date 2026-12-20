@@ -45,7 +45,8 @@ where
         String::new(),
         "Open issues and decisions.".to_string(),
         String::new(),
-        "Status: `open` = needs action / `pending` = blocked or deferred".to_string(),
+        "Status: `open` = needs action / `in-progress` = being worked on / `pending` = blocked or deferred"
+            .to_string(),
         String::new(),
         "Closed issues are moved to `done/`.".to_string(),
         String::new(),
@@ -141,7 +142,7 @@ fn markdown_path(path: &Path) -> String {
 pub fn write_readme(issues_dir: &Path, config: &Config) -> Result<()> {
     let issues = all_issues(
         issues_dir,
-        Some(&[Status::Open, Status::Pending]),
+        Some(&[Status::Open, Status::InProgress, Status::Pending]),
         None,
         None,
         None,

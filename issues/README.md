@@ -2,7 +2,7 @@
 
 Open issues and decisions.
 
-Status: `open` = needs action / `pending` = blocked or deferred
+Status: `open` = needs action / `in-progress` = being worked on / `pending` = blocked or deferred
 
 Closed issues are moved to `done/`.
 
@@ -52,7 +52,6 @@ Closed issues are moved to `done/`.
 | [289](open/289-frontmatter-の読み書きを-yaml-の構文木にそろえる.md) | open | medium | frontmatter の読み書きを YAML の構文木にそろえる |
 | [290](open/290-内部構成を層に分け-依存の向きを-architecture-md-で定める.md) | open | high | 内部構成を層に分け、依存の向きを ARCHITECTURE.md で定める |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
-| [295](open/295-issues-readme-md-に-in-progress-の-issue-を載せるか決める.md) | open | medium | issues/README.md に in-progress の issue を載せるか決める |
 
 ---
 

@@ -8,7 +8,7 @@ File-Based Issue Management の仕様。
 
 ```
 issues/
-  README.md           一覧（renga list で自動生成）
+  README.md           open・in-progress・pending の issue の一覧（renga が自動生成）
   open/
     N-name.md         open な issue
   in-progress/
