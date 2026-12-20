@@ -36,7 +36,8 @@ struct ValidateResult {
     corrections: Vec<Correction>,
 }
 
-/// Validate issue files and return findings.
+/// Validate issue files and return findings, moving misplaced files when
+/// `auto_correct` is set.
 ///
 /// Checks for:
 /// - Unparseable frontmatter (YAML parse failure)
@@ -44,10 +45,6 @@ struct ValidateResult {
 /// - Status directory mismatch
 /// - Duplicate IDs across the issues tree
 /// - Missing `schema_version` field (warning only)
-pub fn validate(ctx: &Context, ids: &[String]) -> Result<Vec<Finding>> {
-    Ok(validate_inner(ctx, ids, false)?.findings)
-}
-
 fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<ValidateResult> {
     ctx.check_issues_dir()?;
 

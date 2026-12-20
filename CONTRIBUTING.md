@@ -37,9 +37,9 @@ Check coverage both after implementation and after applying review feedback.
 Ask the same questions when you write code and when you review it.
 
 - **Every change**: [What to look for in a code review](https://google.github.io/eng-practices/review/reviewer/looking-for.html) from Google Engineering Practices.
-- **Changes to the public library API** (items exported from `src/lib.rs`): the [Rust API Guidelines checklist](https://rust-lang.github.io/api-guidelines/checklist.html). Renga is mainly a CLI, so don't apply it to the rest of the code.
+- **Changes to the public library API**: the [Rust API Guidelines checklist](https://rust-lang.github.io/api-guidelines/checklist.html). The library exposes only `run`, which the binary calls; every module is private, so changing internal code never breaks the library API. Export something from `src/lib.rs` only on purpose, and apply the checklist to it.
 
-The tools enforce the mechanical rules. Clippy rejects `unwrap()` and `expect()` outside tests (`[lints]` in `Cargo.toml`, `clippy.toml`). `#![deny(missing_docs)]` in `src/lib.rs` requires doc comments on public items.
+The tools enforce the mechanical rules. Clippy rejects `unwrap()` and `expect()` outside tests (`[lints]` in `Cargo.toml`, `clippy.toml`). `#![deny(missing_docs)]` in `src/lib.rs` requires a doc comment on `run`, the only public item. Also write doc comments on items that other modules use (`pub` or `pub(crate)` inside the crate); no tool enforces this.
 
 Renga-specific decisions:
 

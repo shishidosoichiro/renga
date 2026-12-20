@@ -9,11 +9,6 @@ use crate::{
     issue::{all_issues, Issue, Status},
 };
 
-/// Generate Markdown content for `issues/README.md` from a slice of issues.
-pub fn generate(issues: &[Issue], config: &Config) -> String {
-    generate_with_linker(issues, config, issue_file_name)
-}
-
 fn generate_with_linker<F>(issues: &[Issue], config: &Config, link_for: F) -> String
 where
     F: Fn(&Issue) -> String,
@@ -165,6 +160,11 @@ mod tests {
 
     use super::*;
     use crate::issue::{Priority, Status};
+
+    /// Generate the index with the links that `write_readme` writes.
+    fn generate(issues: &[Issue], config: &Config) -> String {
+        generate_with_linker(issues, config, issue_file_name)
+    }
 
     fn make_issue(id: &str, area: &str, title: &str) -> Issue {
         let slug = title.to_lowercase().replace(' ', "-");

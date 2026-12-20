@@ -32,7 +32,7 @@ The clap definitions: `Cli`, the `Command` enum, and one `*Args` struct per subc
 
 ### `src/lib.rs`
 
-`run` dispatches to the command handlers. `Context` carries the project root, the issues directory, and the loaded `Config` to the handlers that work on issues. `FbimError` holds the errors specific to renga, such as an unknown issue ID; its name comes from the project's former name, File-Based Issue Management.
+`run` dispatches to the command handlers. It is the only public item of the library: every module is private, the `renga` binary is the only caller of `run`, and tools read issues through `list --json` and `show --json`. `Context` carries the project root, the issues directory, and the loaded `Config` to the handlers that work on issues. `FbimError` holds the errors specific to renga, such as an unknown issue ID; its name comes from the project's former name, File-Based Issue Management.
 
 ### `src/project.rs` and `src/config.rs`
 

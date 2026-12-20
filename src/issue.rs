@@ -14,18 +14,6 @@ use walkdir::{DirEntry, WalkDir};
 ///
 /// `Unknown` is assigned when a Markdown file cannot be parsed as an issue
 /// (e.g. frontmatter is absent). It is read-only: renga never writes it to a file.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::Status;
-/// assert_eq!(Status::Open.to_string(), "open");
-/// assert_eq!("pending".parse::<Status>().unwrap(), Status::Pending);
-/// assert_eq!("in-progress".parse::<Status>().unwrap(), Status::InProgress);
-/// assert_eq!(Status::InProgress.to_string(), "in-progress");
-/// assert_eq!(Status::Unknown.to_string(), "unknown");
-/// assert_eq!("unknown".parse::<Status>().unwrap(), Status::Unknown);
-/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
@@ -45,14 +33,6 @@ pub enum Status {
 
 impl Status {
     /// Returns all status values accepted by `list --status`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use renga::issue::Status;
-    /// assert!(Status::all_values().contains(&Status::Done));
-    /// assert!(Status::all_values().contains(&Status::Unknown));
-    /// ```
     pub fn all_values() -> &'static [Status] {
         &[
             Status::Open,
@@ -95,16 +75,6 @@ impl FromStr for Status {
 ///
 /// `Unknown` is assigned when a file has no frontmatter or the `priority`
 /// field is absent.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::Priority;
-/// assert_eq!(Priority::High.to_string(), "high");
-/// assert_eq!("low".parse::<Priority>().unwrap(), Priority::Low);
-/// assert_eq!(Priority::Unknown.to_string(), "-");
-/// assert_eq!("-".parse::<Priority>().unwrap(), Priority::Unknown);
-/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Priority {
@@ -617,15 +587,6 @@ const SLUG_MAX_BYTES: usize = 80;
 /// middle of a multi-byte character, it is rounded down to the previous
 /// character boundary so the slug is never more than `SLUG_MAX_BYTES` and is
 /// always valid UTF-8.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::make_slug;
-/// assert_eq!(make_slug("Hello World"), "hello-world");
-/// assert_eq!(make_slug("Rust への書き直し"), "rust-への書き直し");
-/// assert_eq!(make_slug(""), "issue");
-/// ```
 pub fn make_slug(title: &str) -> String {
     let lower = title.to_lowercase();
     let slug = replace_non_alnum_runs(&lower);
@@ -659,17 +620,6 @@ pub fn make_slug(title: &str) -> String {
 ///
 /// A trailing `*` is reserved for prefix matching in `renga list --label`, so
 /// a label ending in `*` could never be matched exactly.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::validate_label;
-/// assert!(validate_label("bug").is_ok());
-/// assert!(validate_label("a*b").is_ok());
-/// assert!(validate_label("bug, urgent").is_err());
-/// assert!(validate_label("[invalid]").is_err());
-/// assert!(validate_label("rollback:*").is_err());
-/// ```
 pub fn validate_label(label: &str) -> Result<()> {
     validate_label_chars(label)?;
     if label.ends_with('*') {
@@ -707,16 +657,6 @@ pub(crate) fn validate_label_chars(label: &str) -> Result<()> {
 ///
 /// A pattern ending in `*` matches any label that starts with the text before
 /// the `*`; any other pattern must match a label exactly.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::LabelFilter;
-/// let filter = LabelFilter::new(vec!["found_at:*".into()], vec!["wontfix".into()]);
-/// assert!(filter.matches(&["found_at:0.17.0".to_string()]));
-/// assert!(!filter.matches(&["found_at:0.17.0".to_string(), "wontfix".to_string()]));
-/// assert!(!filter.matches(&[]));
-/// ```
 #[derive(Debug, Default)]
 pub struct LabelFilter {
     include: Vec<String>,
@@ -757,17 +697,6 @@ fn label_matches(pattern: &str, label: &str) -> bool {
 ///
 /// A no-op when `group_by` is empty or `area` is empty — the collision only
 /// matters once the area is actually used as a directory segment.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::validate_area_for_group_by;
-///
-/// assert!(validate_area_for_group_by("core", &["area".to_string()]).is_ok());
-/// assert!(validate_area_for_group_by("2024 Q1", &["area".to_string()]).is_ok());
-/// assert!(validate_area_for_group_by("done", &["area".to_string()]).is_err());
-/// assert!(validate_area_for_group_by("done", &[]).is_ok());
-/// ```
 pub fn validate_area_for_group_by(area: &str, group_by: &[String]) -> Result<()> {
     if group_by.is_empty() || area.is_empty() {
         return Ok(());
@@ -784,14 +713,6 @@ pub fn validate_area_for_group_by(area: &str, group_by: &[String]) -> Result<()>
 /// Replace the first `# Heading` line in `body` with `# {title}`.
 ///
 /// If no heading exists, prepends `# {title}\n\n` to the body.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::replace_or_prepend_heading;
-/// assert_eq!(replace_or_prepend_heading("# Old\n\nbody\n", "New"), "# New\n\nbody\n");
-/// assert_eq!(replace_or_prepend_heading("no heading\n", "Title"), "# Title\n\nno heading\n");
-/// ```
 pub fn replace_or_prepend_heading(body: &str, title: &str) -> String {
     let heading = format!("# {title}");
     let mut replaced = false;
@@ -867,15 +788,6 @@ fn edit_frontmatter(content: &str, edit: impl FnOnce(&yaml_edit::Mapping)) -> Re
 /// The value is written as a YAML string, quoted only when needed. If the
 /// field is missing it is added after the existing keys. See
 /// `edit_frontmatter` for what is preserved and when this fails.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::set_frontmatter_field;
-/// let content = "---\nstatus: open  # note\npriority: high\n---\n\n# Title\n";
-/// let updated = set_frontmatter_field(content, "status", "done").unwrap();
-/// assert_eq!(updated, "---\nstatus: done  # note\npriority: high\n---\n\n# Title\n");
-/// ```
 pub fn set_frontmatter_field(content: &str, field: &str, value: &str) -> Result<String> {
     edit_frontmatter(content, |m| m.set(field, value))
 }
@@ -884,15 +796,6 @@ pub fn set_frontmatter_field(content: &str, field: &str, value: &str) -> Result<
 ///
 /// Content without the field is returned unchanged. See `edit_frontmatter` for
 /// what is preserved and when this fails.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::remove_frontmatter_field;
-/// let content = "---\nstatus: open\nmilestone: v1\n---\n\n# Title\n";
-/// let updated = remove_frontmatter_field(content, "milestone").unwrap();
-/// assert_eq!(updated, "---\nstatus: open\n---\n\n# Title\n");
-/// ```
 pub fn remove_frontmatter_field(content: &str, field: &str) -> Result<String> {
     edit_frontmatter(content, |m| {
         m.remove(field);
@@ -1131,37 +1034,6 @@ pub(crate) fn convert_flat_to_dir(path: &Path) -> Result<PathBuf> {
 /// `<issues_dir>/<area-slug>/<status>`. Otherwise (no `group_by`, or an
 /// issue with no `area`), this is `<issues_dir>/<status>`, matching the
 /// classic flat layout.
-///
-/// # Examples
-///
-/// ```
-/// use renga::issue::canonical_status_dir;
-/// use std::path::Path;
-///
-/// let issues_dir = Path::new("issues");
-/// assert_eq!(
-///     canonical_status_dir(issues_dir, &[], "core", "open"),
-///     issues_dir.join("open")
-/// );
-/// assert_eq!(
-///     canonical_status_dir(issues_dir, &["area".to_string()], "core", "open"),
-///     issues_dir.join("core").join("open")
-/// );
-/// assert_eq!(
-///     canonical_status_dir(issues_dir, &["area".to_string()], "", "open"),
-///     issues_dir.join("open")
-/// );
-/// // An area colliding with a reserved status name falls back to flat.
-/// assert_eq!(
-///     canonical_status_dir(issues_dir, &["area".to_string()], "done", "open"),
-///     issues_dir.join("open")
-/// );
-/// // An area that merely looks like an issue ID is nested normally.
-/// assert_eq!(
-///     canonical_status_dir(issues_dir, &["area".to_string()], "2024 Q1", "open"),
-///     issues_dir.join("2024-q1").join("open")
-/// );
-/// ```
 pub fn canonical_status_dir(
     issues_dir: &Path,
     group_by: &[String],
@@ -2294,5 +2166,119 @@ mod tests {
         let ts: jiff::Timestamp = now.parse().unwrap();
         assert_eq!(ts.subsec_nanosecond(), 0);
         assert_eq!(now.len(), "2026-12-18T09:00:00+09:00".len(), "{now}");
+    }
+
+    #[test]
+    fn status_round_trips_through_strings() {
+        assert_eq!(Status::Open.to_string(), "open");
+        assert_eq!("pending".parse::<Status>().unwrap(), Status::Pending);
+        assert_eq!("in-progress".parse::<Status>().unwrap(), Status::InProgress);
+        assert_eq!(Status::InProgress.to_string(), "in-progress");
+        assert_eq!(Status::Unknown.to_string(), "unknown");
+        assert_eq!("unknown".parse::<Status>().unwrap(), Status::Unknown);
+    }
+
+    #[test]
+    fn status_all_values_includes_done_and_unknown() {
+        assert!(Status::all_values().contains(&Status::Done));
+        assert!(Status::all_values().contains(&Status::Unknown));
+    }
+
+    #[test]
+    fn priority_round_trips_through_strings() {
+        assert_eq!(Priority::High.to_string(), "high");
+        assert_eq!("low".parse::<Priority>().unwrap(), Priority::Low);
+        assert_eq!(Priority::Unknown.to_string(), "-");
+        assert_eq!("-".parse::<Priority>().unwrap(), Priority::Unknown);
+    }
+
+    #[test]
+    fn make_slug_lowercases_keeps_non_ascii_and_defaults_to_issue() {
+        assert_eq!(make_slug("Hello World"), "hello-world");
+        assert_eq!(make_slug("Rust への書き直し"), "rust-への書き直し");
+        assert_eq!(make_slug(""), "issue");
+    }
+
+    #[test]
+    fn validate_label_rejects_flow_delimiters_and_a_trailing_star() {
+        assert!(validate_label("bug").is_ok());
+        assert!(validate_label("a*b").is_ok());
+        assert!(validate_label("bug, urgent").is_err());
+        assert!(validate_label("[invalid]").is_err());
+        assert!(validate_label("rollback:*").is_err());
+    }
+
+    #[test]
+    fn label_filter_requires_an_include_match_and_no_exclude_match() {
+        let filter = LabelFilter::new(vec!["found_at:*".into()], vec!["wontfix".into()]);
+        assert!(filter.matches(&["found_at:0.17.0".to_string()]));
+        assert!(!filter.matches(&["found_at:0.17.0".to_string(), "wontfix".to_string()]));
+        assert!(!filter.matches(&[]));
+    }
+
+    #[test]
+    fn validate_area_for_group_by_rejects_status_names_only_when_grouping() {
+        assert!(validate_area_for_group_by("core", &["area".to_string()]).is_ok());
+        assert!(validate_area_for_group_by("2024 Q1", &["area".to_string()]).is_ok());
+        assert!(validate_area_for_group_by("done", &["area".to_string()]).is_err());
+        assert!(validate_area_for_group_by("done", &[]).is_ok());
+    }
+
+    #[test]
+    fn replace_or_prepend_heading_replaces_or_adds_the_title() {
+        assert_eq!(
+            replace_or_prepend_heading("# Old\n\nbody\n", "New"),
+            "# New\n\nbody\n"
+        );
+        assert_eq!(
+            replace_or_prepend_heading("no heading\n", "Title"),
+            "# Title\n\nno heading\n"
+        );
+    }
+
+    #[test]
+    fn set_frontmatter_field_keeps_the_trailing_comment() {
+        let content = "---\nstatus: open  # note\npriority: high\n---\n\n# Title\n";
+        let updated = set_frontmatter_field(content, "status", "done").unwrap();
+        assert_eq!(
+            updated,
+            "---\nstatus: done  # note\npriority: high\n---\n\n# Title\n"
+        );
+    }
+
+    #[test]
+    fn remove_frontmatter_field_drops_only_that_key() {
+        let content = "---\nstatus: open\nmilestone: v1\n---\n\n# Title\n";
+        let updated = remove_frontmatter_field(content, "milestone").unwrap();
+        assert_eq!(updated, "---\nstatus: open\n---\n\n# Title\n");
+    }
+
+    #[test]
+    fn canonical_status_dir_nests_by_area_or_falls_back_to_flat() {
+        use std::path::Path;
+
+        let issues_dir = Path::new("issues");
+        assert_eq!(
+            canonical_status_dir(issues_dir, &[], "core", "open"),
+            issues_dir.join("open")
+        );
+        assert_eq!(
+            canonical_status_dir(issues_dir, &["area".to_string()], "core", "open"),
+            issues_dir.join("core").join("open")
+        );
+        assert_eq!(
+            canonical_status_dir(issues_dir, &["area".to_string()], "", "open"),
+            issues_dir.join("open")
+        );
+        // An area colliding with a reserved status name falls back to flat.
+        assert_eq!(
+            canonical_status_dir(issues_dir, &["area".to_string()], "done", "open"),
+            issues_dir.join("open")
+        );
+        // An area that merely looks like an issue ID is nested normally.
+        assert_eq!(
+            canonical_status_dir(issues_dir, &["area".to_string()], "2024 Q1", "open"),
+            issues_dir.join("2024-q1").join("open")
+        );
     }
 }

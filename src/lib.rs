@@ -1,19 +1,24 @@
 #![deny(missing_docs)]
 
 //! Renga — File-Based Issue Management.
+//!
+//! Renga is a command-line tool. As a library it exposes only [`run`], which
+//! the `renga` binary calls. Everything else is internal and may change in
+//! any release; tools that read issues should use `renga list --json` and
+//! `renga show --json` instead.
 
 /// CLI argument definitions.
-pub mod cli;
+mod cli;
 /// Command handler modules.
-pub mod commands;
+mod commands;
 /// Configuration loading from `.renga.yml`.
-pub mod config;
+mod config;
 /// Issue file parsing and manipulation.
-pub mod issue;
+mod issue;
 /// Project root discovery.
-pub mod project;
+mod project;
 /// `issues/README.md` generation.
-pub mod readme;
+mod readme;
 
 use std::path::PathBuf;
 
@@ -22,7 +27,7 @@ use clap::{CommandFactory, Parser};
 
 /// Domain errors for Renga operations.
 #[derive(Debug, thiserror::Error)]
-pub enum FbimError {
+pub(crate) enum FbimError {
     /// No issue file found for the given ID.
     #[error("issue {0} not found")]
     IssueNotFound(String),
@@ -32,18 +37,18 @@ pub enum FbimError {
 }
 
 /// Runtime context shared across all command handlers.
-pub struct Context {
+pub(crate) struct Context {
     /// The project root directory (where `.renga.yml` or `issues/` was found).
-    pub project_root: PathBuf,
+    pub(crate) project_root: PathBuf,
     /// The issues directory.
-    pub issues_dir: PathBuf,
+    pub(crate) issues_dir: PathBuf,
     /// The project configuration.
-    pub config: config::Config,
+    pub(crate) config: config::Config,
 }
 
 impl Context {
     /// Return an error if the issues directory does not exist.
-    pub fn check_issues_dir(&self) -> Result<()> {
+    pub(crate) fn check_issues_dir(&self) -> Result<()> {
         if !self.issues_dir.exists() {
             return Err(FbimError::IssuesDirNotFound.into());
         }
@@ -51,7 +56,7 @@ impl Context {
     }
 
     /// Return the subdirectory for a given status name (e.g. `"open"`, `"done"`).
-    pub fn status_dir(&self, status: &str) -> PathBuf {
+    pub(crate) fn status_dir(&self, status: &str) -> PathBuf {
         self.issues_dir.join(status)
     }
 
@@ -61,7 +66,7 @@ impl Context {
     /// Warns when `area` cannot serve as a directory segment, since the issue
     /// then lands at the flat `issues/<status>/` and silently loses its
     /// grouping. See [`issue::canonical_status_dir`] for the placement rules.
-    pub fn canonical_dir(&self, area: &str, status: &str) -> PathBuf {
+    pub(crate) fn canonical_dir(&self, area: &str, status: &str) -> PathBuf {
         if let Err(e) = issue::validate_area_for_group_by(area, &self.config.group_by) {
             eprintln!("warning: {e}");
             eprintln!("warning: filing under {status}/ without the area grouping");

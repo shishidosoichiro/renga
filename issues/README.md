@@ -19,6 +19,7 @@ Closed issues are moved to `done/`.
 | [201](open/201-codex-agents-agents-md.md) | open | medium | .codex/ .agents/ にサブエージェントが未定義 — AGENTS.md が参照しているが実体がない |
 | [279](open/279-retro-self-improve-がセッション開始時の古い-claude-md-を見て-直.md) | open | medium | retro: self-improve がセッション開始時の古い CLAUDE.md を見て、直っている指示を古いと判断した |
 | [283](open/283-codex-用の-custom-agent-定義を-codex-agents-に置き-claude-agents-の定.md) | open | medium | Codex 用の custom agent 定義を .codex/agents/ に置き、.claude/agents/ の定義を参照させる |
+| [297](open/297-agents-md-の-doc-コメントの規則を-公開-api-ではなくモジュー.md) | open | medium | AGENTS.md の doc コメントの規則を、公開 API ではなくモジュールの外から使う項目にそろえる |
 
 ---
 
@@ -46,7 +47,6 @@ Closed issues are moved to `done/`.
 | [275](open/275-validate-が-status-キーを行頭の文字列で探しており-yaml-として.md) | open | low | validate が status キーを行頭の文字列で探しており、YAML として判定していない |
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [285](open/285-reopen-が-done-の-issue-を探すとき-アルファベット順に頼らな.md) | open | low | reopen が done の issue を探すとき、アルファベット順に頼らない |
-| [286](open/286-ライブラリとして公開する範囲を絞り-内部の変更が破壊的.md) | open | high | ライブラリとして公開する範囲を絞り、内部の変更が破壊的変更にならないようにする |
 | [287](open/287-src-issue-rs-を役割ごとのモジュールに分ける.md) | open | medium | src/issue.rs を役割ごとのモジュールに分ける |
 | [288](open/288-done-pending-in-progress-の重複したコマンド実装を共通化する.md) | open | medium | done・pending・in-progress の重複したコマンド実装を共通化する |
 | [289](open/289-frontmatter-の読み書きを-yaml-の構文木にそろえる.md) | open | medium | frontmatter の読み書きを YAML の構文木にそろえる |
