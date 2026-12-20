@@ -77,7 +77,7 @@ Then use it directly in any Claude Code session:
 | `/renga in-progress <ID>...` | Mark as in-progress |
 | `/renga reopen <ID>...` | Reopen |
 | `/renga update <ID> ...` | Update issue fields |
-| `/renga list` | List open and pending issues |
+| `/renga list` | List open, in-progress, and pending issues |
 | `/renga show <ID>` | Show details |
 
 ## Before you reach for GitHub Issues

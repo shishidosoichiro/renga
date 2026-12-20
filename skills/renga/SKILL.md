@@ -32,7 +32,7 @@ All operations are performed by calling the `renga` binary.
 These rules apply whenever an AI agent works with renga issues.
 
 **Before starting work**
-- Run `renga list` to confirm which issues are open or pending.
+- Run `renga list` to confirm which issues are open, in progress, or pending.
 - Run `renga show <ID>` on the relevant issue before beginning work.
 - Run `renga in-progress <ID>` to mark the issue as in-progress. Do this before writing any code or making changes — not after.
 

@@ -77,7 +77,7 @@ curl -fsSL https://raw.githubusercontent.com/shishidosoichiro/renga/main/skills/
 | `/renga in-progress <ID>...` | 作業中にする |
 | `/renga reopen <ID>...` | 再開する |
 | `/renga update <ID> ...` | issue のフィールドを更新する |
-| `/renga list` | open/pending の一覧を表示する |
+| `/renga list` | open・in-progress・pending の一覧を表示する |
 | `/renga show <ID>` | 詳細を表示する |
 
 ## GitHub Issues を使う前に
