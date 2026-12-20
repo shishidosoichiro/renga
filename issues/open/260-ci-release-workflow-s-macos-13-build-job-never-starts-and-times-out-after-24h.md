@@ -54,3 +54,8 @@ GitHub Actions の `macos-13` ランナーラベルは提供終了しており�
 - `.github/workflows/release.yml`
 - v0.17.0 リリース作業中に発見
 
+
+## 直し方の候補（2026-12-20）
+
+- #294 で build ジョブが `rustup target add ${{ matrix.target }}` を実行するようになった。matrix の `os` を `macos-latest`（arm64）に替えれば、`x86_64-apple-darwin` をクロスビルドできる見込み。macOS の SDK は両方のアーキテクチャを含む
+- もう1つは、Intel のランナー `macos-15-intel` に替える

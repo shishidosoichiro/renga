@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: ci
 labels: []
 created_at: 2026-12-19T00:31:57+09:00
+closed_at: 2026-12-20T21:27:01+09:00
 ---
 
 # Rust のツールチェーンの版を rust-toolchain.toml にだけ書く

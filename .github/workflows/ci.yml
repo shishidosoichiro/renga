@@ -14,10 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
-      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9  # master
-        with:
-          toolchain: "1.95.0"
-          components: rustfmt, clippy, llvm-tools-preview
+      # Installs the toolchain and components that rust-toolchain.toml names.
+      - run: rustup toolchain install --no-self-update
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov

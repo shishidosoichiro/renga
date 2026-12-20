@@ -6,7 +6,7 @@ Before changing code, read [ARCHITECTURE.md](ARCHITECTURE.md) for where things l
 
 **Prerequisites**
 
-- Rust 1.95.0 (pinned via `rust-toolchain.toml` — `rustup` picks it up automatically)
+- Rust, at the version pinned in `rust-toolchain.toml` (`rustup` picks it up automatically, and CI installs the same version)
 - `git-cliff` for changelog generation: `cargo install git-cliff`
 - `just` for release tasks: `cargo install just`
 - `cargo-llvm-cov` for coverage: `cargo install cargo-llvm-cov --locked`
