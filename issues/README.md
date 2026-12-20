@@ -2,7 +2,7 @@
 
 Open issues and decisions.
 
-Status: `open` = needs action / `in-progress` = being worked on / `pending` = blocked or deferred
+Status: `open` = needs action / `pending` = blocked or deferred
 
 Closed issues are moved to `done/`.
 
@@ -19,7 +19,6 @@ Closed issues are moved to `done/`.
 | [201](open/201-codex-agents-agents-md.md) | open | medium | .codex/ .agents/ にサブエージェントが未定義 — AGENTS.md が参照しているが実体がない |
 | [279](open/279-retro-self-improve-がセッション開始時の古い-claude-md-を見て-直.md) | open | medium | retro: self-improve がセッション開始時の古い CLAUDE.md を見て、直っている指示を古いと判断した |
 | [283](open/283-codex-用の-custom-agent-定義を-codex-agents-に置き-claude-agents-の定.md) | open | medium | Codex 用の custom agent 定義を .codex/agents/ に置き、.claude/agents/ の定義を参照させる |
-| [297](open/297-agents-md-の-doc-コメントの規則を-公開-api-ではなくモジュー.md) | open | medium | AGENTS.md の doc コメントの規則を、公開 API ではなくモジュールの外から使う項目にそろえる |
 
 ---
 

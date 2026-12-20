@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: agent
 labels: []
 created_at: 2026-12-21T00:21:41+09:00
+closed_at: 2026-12-21T00:42:54+09:00
 ---
 
 # AGENTS.md の doc コメントの規則を、公開 API ではなくモジュールの外から使う項目にそろえる
