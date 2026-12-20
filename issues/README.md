@@ -26,7 +26,6 @@ Closed issues are moved to `done/`.
 
 | # | status | priority | title |
 |---|---|---|---|
-| [260](open/260-ci-release-workflow-s-macos-13-build-job-never-starts-and-times-out-after-24h.md) | open | medium | ci: release workflow's macos-13 build job never starts and times out after 24h |
 | [278](open/278-ci-の-clippy-を-all-targets-で実行する.md) | open | medium | CI の clippy を --all-targets で実行する |
 | [296](open/296-ci-の-clippy-に-all-targets-を付ける.md) | open | medium | CI の clippy に --all-targets を付ける |
 

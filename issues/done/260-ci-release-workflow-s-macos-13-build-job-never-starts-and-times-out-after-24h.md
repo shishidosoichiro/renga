@@ -1,10 +1,11 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: ci
 labels: []
+closed_at: 2026-12-20T22:54:20+09:00
 ---
 
 # ci: release workflow's macos-13 build job never starts and times out after 24h
@@ -59,3 +60,9 @@ GitHub Actions の `macos-13` ランナーラベルは提供終了しており�
 
 - #294 で build ジョブが `rustup target add ${{ matrix.target }}` を実行するようになった。matrix の `os` を `macos-latest`（arm64）に替えれば、`x86_64-apple-darwin` をクロスビルドできる見込み。macOS の SDK は両方のアーキテクチャを含む
 - もう1つは、Intel のランナー `macos-15-intel` に替える
+
+## 対応（2026-12-20）
+
+- 案 2 にした。`x86_64-apple-darwin` を `macos-latest`（Apple silicon）でクロスビルドする。ターゲットは #294 で入れた `rustup target add` が足す
+- `timeout-minutes` は付けなかった。これはジョブが走り始めてからの時間を区切るもので、ランナーを待つ時間（今回の 24 時間）には効かない
+- 確かめたのは、手元の Intel Mac から `aarch64-apple-darwin` へ逆向きのクロスビルドが通ることまで。GitHub での実際のビルドは次のリリースで確かめる
