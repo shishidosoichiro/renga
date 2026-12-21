@@ -1937,6 +1937,39 @@ fn validate_reports_a_status_key_nested_under_another_key_as_missing() {
 }
 
 #[test]
+fn validate_reports_an_empty_status_as_missing_and_does_not_move_the_issue() {
+    let dir = setup();
+    fs::write(
+        dir.path().join("issues/done/1-empty-status.md"),
+        "---\nschema_version: 1\nstatus:\n---\n\n# Empty Status\n",
+    )
+    .unwrap();
+    renga(&dir)
+        .args(["validate", "--auto-correct"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("missing status"));
+
+    assert!(dir.path().join("issues/done/1-empty-status.md").exists());
+    assert!(!dir.path().join("issues/open/1-empty-status.md").exists());
+}
+
+#[test]
+fn validate_reports_an_empty_status_as_missing_in_open_too() {
+    let dir = setup();
+    fs::write(
+        dir.path().join("issues/open/1-empty-status.md"),
+        "---\nschema_version: 1\nstatus:\n---\n\n# Empty Status\n",
+    )
+    .unwrap();
+    renga(&dir)
+        .args(["validate"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("missing status"));
+}
+
+#[test]
 fn validate_detects_missing_status() {
     let dir = setup();
     fs::write(

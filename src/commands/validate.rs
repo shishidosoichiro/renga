@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    cli::ValidateArgs, domain::frontmatter::frontmatter_has_key, domain::issue::Issue,
+    cli::ValidateArgs, domain::issue::frontmatter_status, domain::issue::Issue,
     domain::issue::Status, store::find::collect_issue_files, store::find::parse_issue,
     store::find::read_issue_file, store::layout::canonical_status_dir, store::layout::id_prefix,
     store::layout::is_dir_based, store::layout::issue_file_id, store::layout::issue_root,
@@ -77,7 +77,9 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
             read_issue_file(path).with_context(|| format!("reading {}", path.display()))?;
         match parse_issue(path, &content) {
             Ok(issue) => {
-                let has_status = frontmatter_has_key(&content, "status") == Some(true);
+                // `parse_issue` has just read the same frontmatter, so this
+                // does not fail; an empty `status:` declares no status.
+                let has_status = matches!(frontmatter_status(path, &content), Ok(Some(_)));
                 issues.push((issue, has_status));
             }
             Err(_) => {

@@ -222,7 +222,7 @@ impl Issue {
 }
 
 /// The `status` written in the frontmatter of `content`, or `None` when the
-/// key is absent. `path` is named in error messages.
+/// key is absent or its value is empty. `path` is named in error messages.
 pub(crate) fn frontmatter_status(path: &Path, content: &str) -> Result<Option<Status>> {
     let (fm_str, _) = split_frontmatter(content)
         .with_context(|| format!("no frontmatter in {}", path.display()))?;

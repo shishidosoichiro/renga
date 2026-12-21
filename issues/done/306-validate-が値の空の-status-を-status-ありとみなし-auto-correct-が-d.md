@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
-labels: [bug, found_at:0.19.0, since:0.14.0]
+labels: [bug, found_at:0.19.0, since:0.14.0, fixed_at:0.20.0]
 created_at: 2026-12-21T17:17:05+09:00
+closed_at: 2026-12-21T19:56:33+09:00
 ---
 
 # validate が値の空の status: を status ありとみなし、--auto-correct が done の issue を open に動かす

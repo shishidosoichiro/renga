@@ -194,6 +194,8 @@ frontmatter entirely (e.g. `renga update 1 --assignee ''`).
 one or more IDs restricts validation to those issue IDs while still detecting
 duplicate files for the selected IDs. `--auto-correct` fixes status directory
 mismatches by moving files to the directory declared by frontmatter status.
+An issue whose frontmatter has no `status` value (the key is absent or
+its value is empty) is reported as `missing status` and is not moved.
 
 If an issue file is stored under `done/` but its frontmatter status is active
 (`open`, `pending`, or `in-progress`), active-issue commands may still operate
