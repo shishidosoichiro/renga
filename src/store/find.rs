@@ -259,7 +259,16 @@ fn is_area_dir(entry: &DirEntry) -> bool {
 /// Recursively collect the primary file path of every issue under `issues_dir`
 /// (flat `N-slug.md` files and `N-slug/README.md` for directory-based issues),
 /// regardless of nesting depth above the status directory.
+///
+/// A directory that cannot be read is skipped. A caller that must see every
+/// file with some ID uses [`find_issue_files`], which fails instead.
 pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
+    walk_issue_files(issues_dir, true).unwrap_or_default()
+}
+
+/// The walk behind [`collect_issue_files`] and [`find_issue_files`]: when
+/// `skip_errors` is false, the first entry that cannot be read is an error.
+fn walk_issue_files(issues_dir: &Path, skip_errors: bool) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     // Sorted so that issues sharing an ID keep the same relative order on
     // every filesystem (callers sort by ID with a stable sort).
@@ -268,7 +277,11 @@ pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
         .sort_by_file_name()
         .into_iter();
     while let Some(entry) = it.next() {
-        let Ok(entry) = entry else { continue };
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) if skip_errors => continue,
+            Err(e) => return Err(e.into()),
+        };
         if is_dir_based_issue(&entry) {
             let readme = entry.path().join("README.md");
             if readme.exists() {
@@ -281,19 +294,20 @@ pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
             files.push(entry.path().to_path_buf());
         }
     }
-    files
+    Ok(files)
 }
 
 /// Every issue file whose ID equals `id` (compared as integers, so `"42"` and
 /// `"00042"` match the same files), in file-name order.
 ///
 /// Unlike [`find_issue`], which stops at the first match, this tells a caller
-/// whether several files share the ID.
+/// whether several files share the ID. A directory that cannot be read is an
+/// error, since a file with the ID might be inside it.
 fn find_issue_files(issues_dir: &Path, id: &str) -> Result<Vec<PathBuf>> {
     let num: u64 = id
         .parse()
         .with_context(|| format!("invalid issue ID: {id}"))?;
-    Ok(collect_issue_files(issues_dir)
+    Ok(walk_issue_files(issues_dir, false)?
         .into_iter()
         .filter(|path| extract_id(path).parse::<u64>().ok() == Some(num))
         .collect())
@@ -810,5 +824,26 @@ mod tests {
         }
         let found = find_issue(dir.path(), "1", true).unwrap().unwrap();
         assert!(found.ends_with("core/done/1-foo.md"), "{}", found.display());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_only_issue_fails_on_a_directory_it_cannot_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        let open = dir.path().join("open");
+        std::fs::create_dir(&open).unwrap();
+        std::fs::write(open.join("5-a.md"), "---\nstatus: open\n---\n\n# A\n").unwrap();
+        let hidden = dir.path().join("done").join("x");
+        std::fs::create_dir_all(&hidden).unwrap();
+        std::fs::write(hidden.join("5-b.md"), "---\nstatus: done\n---\n\n# B\n").unwrap();
+        std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+        let found = find_only_issue(dir.path(), "5");
+        let listed = collect_issue_files(dir.path());
+        std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(found.is_err(), "{found:?}");
+        assert_eq!(listed, vec![open.join("5-a.md")]);
     }
 }
