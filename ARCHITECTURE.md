@@ -38,7 +38,7 @@ Dependencies point downward: entry, commands, store, domain, from top to bottom.
 
 `Context` and `FbimError` belong to the store because they describe where the issues are and whether one was found.
 
-`tests/layers.rs` checks the domain and the store for code these rules forbid, such as file access in the domain or printing in either. The check reads the source as text, so it catches the usual spellings rather than every possible one.
+`tests/layers.rs` checks the domain, the store, and the commands for code these rules forbid, such as file access in the domain, printing in the domain or the store, or file access in the commands other than through the store. The check reads the source as text, so it catches the usual spellings rather than every possible one.
 
 ## Code map
 

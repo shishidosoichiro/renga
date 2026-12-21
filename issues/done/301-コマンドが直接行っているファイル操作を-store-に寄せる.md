@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: []
 created_at: 2026-12-21T09:12:08+09:00
+closed_at: 2026-12-21T15:36:57+09:00
 ---
 
 # コマンドが直接行っているファイル操作を store に寄せる
