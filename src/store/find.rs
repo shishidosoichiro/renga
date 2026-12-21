@@ -93,7 +93,7 @@ pub(crate) fn load_issue(path: &Path) -> Result<Issue> {
 /// Entries are visited in file-name order, so when several files share an ID
 /// the same one is returned on every filesystem. Which one that is depends on
 /// the directory names; a caller that must not pick one of several files
-/// uses [`find_issue_files`] instead.
+/// uses [`find_only_issue`] instead.
 pub fn find_issue(issues_dir: &Path, id: &str, include_done: bool) -> Result<Option<PathBuf>> {
     let num: u64 = id
         .parse()
@@ -149,20 +149,25 @@ pub fn find_issue(issues_dir: &Path, id: &str, include_done: bool) -> Result<Opt
 /// but its frontmatter status is active (`open`, `pending`, or `in-progress`),
 /// it is returned with a warning so callers can keep the visible active issue
 /// operable while guiding the user to repair the directory layout.
+///
+/// Fails when several files use the ID; see [`find_only_issue`].
 pub fn find_active_issue(issues_dir: &Path, id: &str) -> Result<Option<ActiveIssuePath>> {
-    if let Some(path) = find_issue(issues_dir, id, false)? {
+    let Some(path) = find_only_issue(issues_dir, id)? else {
+        return Ok(None);
+    };
+    active_issue_at(path, id)
+}
+
+/// The issue at `path` as an active issue: as it is when it is not under
+/// `done/`, with a warning when it is under `done/` but its frontmatter status
+/// is active, and `None` otherwise.
+fn active_issue_at(path: PathBuf, id: &str) -> Result<Option<ActiveIssuePath>> {
+    let actual_dir = status_dir_name(&path);
+    if actual_dir.as_deref() != Some("done") {
         return Ok(Some(ActiveIssuePath {
             path,
             warning: None,
         }));
-    }
-
-    let Some(path) = find_issue(issues_dir, id, true)? else {
-        return Ok(None);
-    };
-    let actual_dir = status_dir_name(&path);
-    if actual_dir.as_deref() != Some("done") {
-        return Ok(None);
     }
 
     let Some(frontmatter_status) = explicit_frontmatter_status(&path)? else {
@@ -194,18 +199,18 @@ pub fn find_active_issue(issues_dir: &Path, id: &str) -> Result<Option<ActiveIss
 /// convention. The status *transition* commands `done`, `pending`, and
 /// `in-progress` must keep calling [`find_active_issue`] directly so they stay
 /// restricted to active issues; `reopen` targets done issues and uses
-/// [`find_issue`] instead.
+/// [`find_only_issue`] instead.
 ///
 /// The misplaced-file warning behavior of [`find_active_issue`] is preserved
 /// unchanged; no warning is emitted for a normal done issue since its directory
-/// and frontmatter status agree.
+/// and frontmatter status agree. Fails when several files use the ID.
 pub fn find_editable_issue(issues_dir: &Path, id: &str) -> Result<Option<ActiveIssuePath>> {
-    if let Some(active) = find_active_issue(issues_dir, id)? {
-        return Ok(Some(active));
-    }
-    let Some(path) = find_issue(issues_dir, id, true)? else {
+    let Some(path) = find_only_issue(issues_dir, id)? else {
         return Ok(None);
     };
+    if let Some(active) = active_issue_at(path.clone(), id)? {
+        return Ok(Some(active));
+    }
     let Some(frontmatter_status) = explicit_frontmatter_status(&path)? else {
         return Ok(None);
     };
@@ -284,7 +289,7 @@ pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
 ///
 /// Unlike [`find_issue`], which stops at the first match, this tells a caller
 /// whether several files share the ID.
-pub(crate) fn find_issue_files(issues_dir: &Path, id: &str) -> Result<Vec<PathBuf>> {
+fn find_issue_files(issues_dir: &Path, id: &str) -> Result<Vec<PathBuf>> {
     let num: u64 = id
         .parse()
         .with_context(|| format!("invalid issue ID: {id}"))?;
@@ -292,6 +297,34 @@ pub(crate) fn find_issue_files(issues_dir: &Path, id: &str) -> Result<Vec<PathBu
         .into_iter()
         .filter(|path| extract_id(path).parse::<u64>().ok() == Some(num))
         .collect())
+}
+
+/// The one issue file whose ID equals `id`, or `None` when there is none.
+///
+/// Fails when several files use the ID: which of them the user means is not
+/// decidable, so a command that acts on one issue refuses rather than pick one
+/// by the order the files are found in. The message names the files relative
+/// to `issues_dir` and points to `renga validate`, which reports them as
+/// duplicates.
+pub(crate) fn find_only_issue(issues_dir: &Path, id: &str) -> Result<Option<PathBuf>> {
+    let mut paths = find_issue_files(issues_dir, id)?;
+    if paths.len() > 1 {
+        let listed: Vec<String> = paths
+            .iter()
+            .map(|p| {
+                p.strip_prefix(issues_dir)
+                    .unwrap_or(p)
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        anyhow::bail!(
+            "ID {id} is used by {} files ({}); rename or remove all but one (`renga validate {id}` lists them)",
+            paths.len(),
+            listed.join(", ")
+        );
+    }
+    Ok(paths.pop())
 }
 
 /// What [`all_issues`] found.

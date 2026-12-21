@@ -4,7 +4,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use crate::{
-    cli::ShowArgs, domain::issue::Priority, domain::issue::Status, store::find::find_issue,
+    cli::ShowArgs, domain::issue::Priority, domain::issue::Status, store::find::find_only_issue,
     store::find::load_issue, store::find::read_issue_file, store::Context, store::FbimError,
 };
 
@@ -12,7 +12,7 @@ use crate::{
 pub fn run(args: ShowArgs, ctx: &Context) -> Result<()> {
     ctx.check_issues_dir()?;
 
-    let path = find_issue(&ctx.issues_dir, &args.id, true)?
+    let path = find_only_issue(&ctx.issues_dir, &args.id)?
         .ok_or_else(|| FbimError::IssueNotFound(args.id.clone()))?;
 
     if args.json {

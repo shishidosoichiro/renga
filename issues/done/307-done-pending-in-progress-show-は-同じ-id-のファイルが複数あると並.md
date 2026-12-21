@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: low
 area: core
-labels: [bug, found_at:0.19.0]
+labels: [bug, found_at:0.19.0, fixed_at:0.20.0]
 created_at: 2026-12-21T22:48:09+09:00
+closed_at: 2026-12-21T23:17:45+09:00
 ---
 
 # done・pending・in-progress・show は、同じ ID のファイルが複数あると並び順で片方を選ぶ

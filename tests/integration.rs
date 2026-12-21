@@ -3215,6 +3215,62 @@ fn reopen_rejects_an_id_that_is_not_a_number() {
 }
 
 #[test]
+fn done_refuses_an_id_used_by_an_open_and_a_done_file_and_overwrites_neither() {
+    let dir = setup();
+    let open = dir.path().join("issues/open/1-foo.md");
+    let done = dir.path().join("issues/done/1-foo.md");
+    let open_content = "---\nstatus: open\n---\n\n# Open copy\n";
+    let done_content = "---\nstatus: done\n---\n\n# Done copy\n";
+    fs::write(&open, open_content).unwrap();
+    fs::write(&done, done_content).unwrap();
+
+    renga(&dir)
+        .args(["done", "1"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("ID 1 is used by 2 files"));
+
+    assert_eq!(fs::read_to_string(&open).unwrap(), open_content);
+    assert_eq!(fs::read_to_string(&done).unwrap(), done_content);
+}
+
+#[test]
+fn commands_on_one_id_refuse_an_id_used_by_files_in_different_areas() {
+    let dir = setup();
+    fs::write(dir.path().join(".renga.yml"), "group_by: [area]\n").unwrap();
+    fs::create_dir_all(dir.path().join("issues/api/open")).unwrap();
+    fs::create_dir_all(dir.path().join("issues/core/open")).unwrap();
+    let api = dir.path().join("issues/api/open/1-foo.md");
+    let core = dir.path().join("issues/core/open/1-foo.md");
+    let content = "---\nstatus: open\npriority: low\narea: core\n---\n\n# Foo\n";
+    fs::write(&api, content).unwrap();
+    fs::write(&core, content).unwrap();
+
+    for args in [
+        &["done", "1"][..],
+        &["pending", "1"],
+        &["in-progress", "1"],
+        &["update", "1", "--priority", "high"],
+        &["edit", "1"],
+        &["show", "1"],
+    ] {
+        renga(&dir)
+            .args(args)
+            // `edit` must fail before it opens an editor.
+            .env("EDITOR", "false")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("ID 1 is used by 2 files"))
+            .stderr(predicate::str::contains("api/open/1-foo.md"))
+            .stderr(predicate::str::contains("core/open/1-foo.md"))
+            .stderr(predicate::str::contains("renga validate 1"));
+    }
+
+    assert_eq!(fs::read_to_string(&api).unwrap(), content);
+    assert_eq!(fs::read_to_string(&core).unwrap(), content);
+}
+
+#[test]
 fn reopen_refuses_an_id_used_by_files_in_different_areas() {
     let dir = setup();
     fs::write(dir.path().join(".renga.yml"), "group_by: [area]\n").unwrap();

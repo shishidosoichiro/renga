@@ -206,8 +206,10 @@ warning and recommend `renga validate <ID> --auto-correct`. A normal
 exceptions: they can edit a done issue's fields directly, since `update` never
 accepts `--status done` and cannot transition an issue to done.
 
-When more than one file has the requested ID, `reopen` moves none of them
-and fails, naming the files; `renga validate <ID>` reports them as duplicates.
+When more than one file has a requested ID, the commands that look up an
+issue by ID (`done`, `pending`, `in-progress`, `reopen`, `update`, `edit`, and
+`show`) act on none of them and fail, naming the files. `renga validate <ID>`
+reports them as duplicates; rename or remove all but one.
 
 ## `.renga.yml`
 

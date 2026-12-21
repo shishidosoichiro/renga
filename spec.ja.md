@@ -194,7 +194,7 @@ frontmatter に `status` の値が無い issue（キーが無い、または値�
 
 issue ファイルが `done/` 配下にあっても frontmatter status が active（`open`、`pending`、`in-progress`）なら、active issue 用コマンドはその issue を操作できる。これは frontmatter status を正とする情報源とみなすためである。この場合、コマンドは warning を表示し、`renga validate <ID> --auto-correct` を推奨する。通常の `status: done` issue は、status を変更するコマンド（`done`・`pending`・`in-progress`・`reopen`）については reopen されるまで対象外である。ただし `update` と `edit` は例外で、done issue のフィールドを直接編集できる。`update` は `--status done` を受け付けないため、これによって issue が done に遷移することはない。
 
-要求した ID のファイルが複数あるとき、`reopen` はどれも動かさずにエラーにし、それらのファイルを示す。`renga validate <ID>` はそれらを重複として報告する。
+要求した ID のファイルが複数あるとき、ID で issue を引くコマンド（`done`・`pending`・`in-progress`・`reopen`・`update`・`edit`・`show`）はどれも扱わずにエラーにし、それらのファイルを示す。`renga validate <ID>` はそれらを重複として報告する。1つを残して、ほかは改名するか消す。
 
 ## `.renga.yml` の仕様
 

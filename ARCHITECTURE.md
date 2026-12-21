@@ -72,7 +72,7 @@ The `Issue` type with its `Status` and `Priority` (`issue.rs`), label rules and 
 
 `Context` (`mod.rs`) carries the project root, the issues directory, and the loaded `Config` to the handlers, tells whether the issues directory and its status directories exist, and creates the status directories. `FbimError` holds the errors specific to renga, such as an unknown issue ID; its name comes from the project's former name, File-Based Issue Management.
 
-- `find.rs`: the lookup functions `find_issue`, `find_active_issue`, and `find_editable_issue`; `all_issues`, which lists issues; `legacy_flat_issue_files`, which finds issue files left directly in the issues directory; `next_id`; `read_issue_file`, through which commands read an issue file; and `parse_issue` and `load_issue`, which read the ID and fallback title from the file name and call `Issue::parse`.
+- `find.rs`: the lookup functions `find_issue`, `find_only_issue`, `find_active_issue`, and `find_editable_issue`; `all_issues`, which lists issues; `legacy_flat_issue_files`, which finds issue files left directly in the issues directory; `next_id`; `read_issue_file`, through which commands read an issue file; and `parse_issue` and `load_issue`, which read the ID and fallback title from the file name and call `Issue::parse`.
 - `layout.rs`: file names (IDs and slugs) and the directory each issue belongs in.
 - `write.rs`: creating, rewriting, and moving an issue file, and converting it between the flat and directory forms.
 - `project.rs` and `config.rs`: `find_project_root` walks up from the current directory. It stops at the first directory that contains `.renga.yml` or `issues/`, and checks `.renga.yml` first in each directory. `Config` is the parsed `.renga.yml`; its `Defaults` hold the values used when a flag is omitted.
@@ -82,7 +82,7 @@ The `Issue` type with its `Status` and `Priority` (`issue.rs`), label rules and 
 
 **Architecture invariant:** code that walks the issues tree never descends into a directory-based issue. Files inside it are attachments, even when their names look like issue files.
 
-**Architecture invariant:** the commands `done`, `pending`, and `in-progress` look issues up with `find_active_issue`, so they never act on a done issue. `reopen` must find done issues, so it uses `find_issue` with done issues included. Field edits (`update`, `edit`) use `find_editable_issue`, which accepts both active and done issues.
+**Architecture invariant:** the commands `done`, `pending`, and `in-progress` look issues up with `find_active_issue`, so they never act on a done issue. `reopen` must find done issues, so it uses `find_only_issue`, which finds an issue in any status. Field edits (`update`, `edit`) use `find_editable_issue`, which accepts both active and done issues. All of these, and `show`, go through `find_only_issue`, so a command never picks one of several files that share an ID by the order it finds them in.
 
 **Architecture invariant:** renga never builds a directory layout that its own `create` would reject. `canonical_status_dir` enforces this: when an area cannot serve as a directory name, the issue is placed without the area level.
 

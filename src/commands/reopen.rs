@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::{
-    cli::ReopenArgs, commands::now_rfc3339, domain::issue::Status, store::find::find_issue_files,
+    cli::ReopenArgs, commands::now_rfc3339, domain::issue::Status, store::find::find_only_issue,
     store::find::parse_issue, store::find::read_issue_file, store::layout::issue_root,
     store::write::relocate_issue_unless_taken, store::write::Relocation, store::Context,
     store::FbimError,
@@ -19,27 +19,7 @@ pub fn run(args: ReopenArgs, ctx: &Context) -> Result<()> {
 }
 
 fn reopen_one(id: &str, ctx: &Context) -> Result<PathBuf> {
-    // Which of several files sharing the ID to reopen is not decidable, so
-    // refuse rather than depend on the order in which they are found.
-    let mut paths = find_issue_files(&ctx.issues_dir, id)?;
-    if paths.len() > 1 {
-        let listed: Vec<String> = paths
-            .iter()
-            .map(|p| {
-                p.strip_prefix(&ctx.issues_dir)
-                    .unwrap_or(p)
-                    .display()
-                    .to_string()
-            })
-            .collect();
-        anyhow::bail!(
-            "cannot reopen {id}: ID {id} is used by {} files ({}); run `renga validate {id}`",
-            paths.len(),
-            listed.join(", ")
-        );
-    }
-    let path = paths
-        .pop()
+    let path = find_only_issue(&ctx.issues_dir, id)?
         .ok_or_else(|| FbimError::IssueNotFound(id.to_owned()))?;
 
     let content = read_issue_file(&path)?;
