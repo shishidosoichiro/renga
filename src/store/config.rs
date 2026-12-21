@@ -8,6 +8,8 @@ use std::{
 use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
+use crate::domain::yaml::from_yaml;
+
 /// Project configuration from `.renga.yml`.
 #[derive(Debug, Deserialize)]
 pub struct Config {
@@ -88,8 +90,8 @@ impl Config {
             return Ok(Config::default());
         }
         let content = std::fs::read_to_string(&path)?;
-        let config: Config = serde_yaml::from_str(&content)
-            .with_context(|| format!("invalid YAML in {}", path.display()))?;
+        let config: Config =
+            from_yaml(&content).with_context(|| format!("invalid YAML in {}", path.display()))?;
         config.validate_group_by()?;
         Ok(config)
     }

@@ -1,10 +1,11 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: []
+closed_at: 2026-12-21T16:54:43+09:00
 ---
 
 # serde_yaml（deprecated）から読み込みを移行する

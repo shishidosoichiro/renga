@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::frontmatter::split_frontmatter;
+use crate::domain::{frontmatter::split_frontmatter, yaml::from_yaml};
 
 /// Status of an issue.
 ///
@@ -199,7 +199,7 @@ impl Issue {
     ) -> Result<Self> {
         let (fm_str, body) = split_frontmatter(content)
             .with_context(|| format!("no frontmatter in {}", path.display()))?;
-        let fm: FrontmatterRaw = serde_yaml::from_str(fm_str)
+        let fm: FrontmatterRaw = from_yaml(fm_str)
             .with_context(|| format!("invalid frontmatter in {}", path.display()))?;
 
         Ok(Issue {
@@ -226,8 +226,8 @@ impl Issue {
 pub(crate) fn frontmatter_status(path: &Path, content: &str) -> Result<Option<Status>> {
     let (fm_str, _) = split_frontmatter(content)
         .with_context(|| format!("no frontmatter in {}", path.display()))?;
-    let fm: FrontmatterRaw = serde_yaml::from_str(fm_str)
-        .with_context(|| format!("invalid frontmatter in {}", path.display()))?;
+    let fm: FrontmatterRaw =
+        from_yaml(fm_str).with_context(|| format!("invalid frontmatter in {}", path.display()))?;
     Ok(fm.status)
 }
 

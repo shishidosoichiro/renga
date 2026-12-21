@@ -22,7 +22,7 @@ The code is split into layers by what each part may touch. Decisions about issue
 
 | Layer | What it holds | What it may touch |
 |---|---|---|
-| domain | Issues, statuses, priorities, labels, the rules for status changes, and frontmatter edits that take text and return text | Nothing: no files, no clock, no environment, no terminal |
+| domain | Issues, statuses, priorities, labels, the rules for status changes, how YAML is read, and frontmatter edits that take text and return text | Nothing: no files, no clock, no environment, no terminal |
 | store | Where issue files belong and how they are named (IDs, slugs, status and area directories); finding, numbering, moving, and writing issue files; generating and writing `issues/README.md`; reading `.renga.yml`; finding the project root; `Context` and `FbimError` | The filesystem and the current directory |
 | commands | One handler per subcommand, and helpers that several handlers share. A handler calls the store and the domain, prints the result, and decides the exit code | The terminal, the clock, and the user's `$EDITOR`; the filesystem only through the store |
 | cli | The clap definitions: `Cli`, `Command`, and one `*Args` struct per subcommand | Nothing |
@@ -60,7 +60,7 @@ The clap definitions: `Cli`, the `Command` enum, and one `*Args` struct per subc
 
 ### `src/domain/`
 
-The `Issue` type with its `Status` and `Priority` (`issue.rs`), label rules and the label filter of `list` (`label.rs`), and reading and editing frontmatter (`frontmatter.rs`). `Issue::parse` builds an issue from the text of its file; the caller passes in the ID and the fallback title, which come from the file name. A path reaches the domain only as a value: an issue keeps its path, and error messages name it, but the domain never opens it.
+The `Issue` type with its `Status` and `Priority` (`issue.rs`), label rules and the label filter of `list` (`label.rs`), reading and editing frontmatter (`frontmatter.rs`), and `yaml.rs`, through which both frontmatter and `.renga.yml` are parsed, so that both follow the same YAML rules. Reading tolerates a repeated key that the target type does not name; the checks around a frontmatter edit reject any repeated key. `Issue::parse` builds an issue from the text of its file; the caller passes in the ID and the fallback title, which come from the file name. A path reaches the domain only as a value: an issue keeps its path, and error messages name it, but the domain never opens it.
 
 **Architecture invariant:** frontmatter is edited as YAML through a lossless syntax tree (the `yaml-edit` crate), never as lines of text. Only the values an edit touches change; comments, key order, keys that renga does not know, and the formatting of other keys survive. A value is replaced whole whatever its YAML style, and an edit whose result would not parse back is refused. Frontmatter that is not valid YAML is not edited.
 

@@ -1,11 +1,12 @@
 //! Reading and editing frontmatter. Every function takes the text of an
 //! issue file; the edits return the edited text.
 
-use std::str::FromStr;
+use std::{collections::HashMap, str::FromStr};
 
 use anyhow::{Context as _, Result};
+use serde::de::IgnoredAny;
 
-use crate::domain::issue::Status;
+use crate::domain::{issue::Status, yaml::from_yaml_without_repeated_keys};
 
 /// Apply `edit` to the frontmatter mapping and return the updated file content.
 ///
@@ -32,9 +33,11 @@ fn edit_frontmatter(content: &str, edit: impl FnOnce(&yaml_edit::Mapping)) -> Re
     };
     let (fm, after) = (&rest[..end], &rest[end + 1..]);
 
-    // The reader parses frontmatter with serde_yaml, which also rejects
-    // duplicate keys; refuse to edit anything it would not read back.
-    serde_yaml::from_str::<serde_yaml::Value>(fm)
+    // Refuse to edit frontmatter that is not valid YAML or repeats a key:
+    // with a key written twice, it is unclear which one an edit should
+    // change. This check is stricter than the reader, which reads past a
+    // repeated key that `FrontmatterRaw` does not name.
+    from_yaml_without_repeated_keys::<IgnoredAny>(fm)
         .map_err(|e| anyhow::anyhow!("frontmatter is not valid YAML: {e}"))?;
     let file = yaml_edit::YamlFile::from_str(&format!("{fm}\n"))
         .map_err(|e| anyhow::anyhow!("frontmatter is not valid YAML: {e}"))?;
@@ -49,10 +52,10 @@ fn edit_frontmatter(content: &str, edit: impl FnOnce(&yaml_edit::Mapping)) -> Re
     if !fm.ends_with('\n') {
         fm.push('\n');
     }
-    // Never write what the reader cannot parse back. yaml-edit before 0.3.6
-    // rendered some values invalidly (e.g. a string with a line break inside
-    // `[ ]`), and Cargo.toml still accepts those versions.
-    serde_yaml::from_str::<serde_yaml::Value>(&fm)
+    // Never write what the same strict check would refuse. yaml-edit before
+    // 0.3.6 rendered some values invalidly (e.g. a string with a line break
+    // inside `[ ]`), and Cargo.toml still accepts those versions.
+    from_yaml_without_repeated_keys::<IgnoredAny>(&fm)
         .map_err(|e| anyhow::anyhow!("editing the frontmatter would produce invalid YAML: {e}"))?;
     Ok(format!("---\n{fm}{after}"))
 }
@@ -152,10 +155,11 @@ pub(crate) const ISSUE_TYPE: &str = "Issue";
 /// the key.
 pub(crate) fn frontmatter_has_type(content: &str) -> Option<bool> {
     let (fm_str, _) = split_frontmatter(content)?;
-    match serde_yaml::from_str::<serde_yaml::Value>(fm_str).ok()? {
-        serde_yaml::Value::Mapping(map) => Some(map.contains_key("type")),
-        _ => None,
-    }
+    // An empty frontmatter reads as `None`, like any frontmatter that is not
+    // a mapping.
+    let keys: HashMap<String, IgnoredAny> =
+        from_yaml_without_repeated_keys::<Option<_>>(fm_str).ok()??;
+    Some(keys.contains_key("type"))
 }
 
 /// Add `type: Issue` as the first frontmatter key, keeping everything else as
@@ -190,7 +194,7 @@ pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::issue::Issue;
+    use crate::domain::{issue::Issue, yaml::from_yaml};
     use std::path::Path;
 
     #[test]
@@ -418,6 +422,7 @@ mod tests {
         for content in [
             "---\nnot valid yaml: [\n---\n\n# T\n",
             "---\nstatus: open\nstatus: done\n---\n\n# T\n",
+            "---\nstatus: open\nfoo: 1\nfoo: 2\n---\n\n# T\n",
             "---\n# only a comment\n---\n\n# T\n",
             "---\n---\n\n# T\n",
             "---\nstatus: open\n\n# no closing fence\n",
@@ -449,7 +454,7 @@ mod tests {
 
     fn fm_value(content: &str, field: &str) -> Option<String> {
         let (fm, _) = split_frontmatter(content)?;
-        let map: serde_yaml::Mapping = serde_yaml::from_str(fm).ok()?;
+        let map: HashMap<String, serde_json::Value> = from_yaml(fm).ok()?;
         map.get(field)?.as_str().map(str::to_owned)
     }
 

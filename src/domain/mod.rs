@@ -6,3 +6,4 @@
 pub(crate) mod frontmatter;
 pub(crate) mod issue;
 pub(crate) mod label;
+pub(crate) mod yaml;

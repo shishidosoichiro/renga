@@ -13,7 +13,7 @@ labels: []
 
 frontmatter の扱いが、いくつかの流儀に分かれている。
 
-- 読み込み: serde_yaml（deprecated。#274）
+- 読み込み: serde-saphyr（#274 で deprecated の serde_yaml から移した。yaml-edit で読むかは、この issue で決める）
 - 書き込み: yaml-edit の lossless 構文木（#269 で移行）
 - `validate`: status を行頭の文字列で探している（#275）
 - `update` のタイトル・本文の書き換え: frontmatter と本文を文字列で組み立て直している

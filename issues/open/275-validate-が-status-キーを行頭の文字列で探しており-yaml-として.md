@@ -20,5 +20,5 @@ labels: [bug, found_at:0.17.0]
 
 ## 対応案
 
-serde_yaml の Mapping で `status` キーの有無を判定する。
+frontmatter を YAML の mapping として読み（`from_yaml`、#274 で serde-saphyr に移した）、`status` キーの有無を判定する。
 
