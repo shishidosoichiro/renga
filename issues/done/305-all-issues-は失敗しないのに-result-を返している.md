@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: low
 area: core
 labels: []
 created_at: 2026-12-21T11:11:54+09:00
+closed_at: 2026-12-21T16:11:43+09:00
 ---
 
 # all_issues は失敗しないのに Result を返している

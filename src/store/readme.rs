@@ -148,7 +148,7 @@ pub fn write_readme(issues_dir: &Path, config: &Config) -> Result<Vec<String>> {
         None,
         None,
         None,
-    )?;
+    );
     let content = generate_with_linker(&listing.issues, config, |issue| {
         issue_link_from_base(issue, issues_dir)
     });

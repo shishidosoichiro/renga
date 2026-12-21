@@ -32,7 +32,7 @@ pub fn run(args: ListArgs, ctx: &Context) -> Result<()> {
         None,
         args.milestone.as_deref(),
         args.assignee.as_deref(),
-    )?;
+    );
     super::print_warnings(listing.warnings);
     let issues: Vec<_> = listing
         .issues

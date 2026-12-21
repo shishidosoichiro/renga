@@ -291,6 +291,11 @@ pub(crate) struct Listing {
 
 /// Collect issues from `issues_dir` recursively, applying optional filters.
 ///
+/// It does not fail. A file that cannot be read, or whose frontmatter cannot
+/// be parsed, becomes an issue with an unknown status, which the filters may
+/// then drop; an unreadable file also gets a message in
+/// [`Listing::warnings`]. Directories that cannot be walked are skipped.
+///
 /// `status_filter`:
 /// - `None` — return all issues regardless of status
 /// - `Some(statuses)` — return only issues whose status is in the slice
@@ -304,7 +309,7 @@ pub fn all_issues(
     label_filter: Option<&str>,
     milestone_filter: Option<&str>,
     assignee_filter: Option<&str>,
-) -> Result<Listing> {
+) -> Listing {
     let mut files = collect_issue_files(issues_dir);
 
     files.sort_by_key(|p| extract_id(p).parse::<u64>().unwrap_or(0));
@@ -377,10 +382,10 @@ pub fn all_issues(
         results.push(issue);
     }
 
-    Ok(Listing {
+    Listing {
         issues: results,
         warnings,
-    })
+    }
 }
 
 /// Generate the next issue ID by scanning existing files.
@@ -540,7 +545,7 @@ mod tests {
         // listing must survive it rather than aborting or dropping the issue.
         std::fs::create_dir_all(dir.path().join("2-broken").join("README.md")).unwrap();
 
-        let listing = all_issues(dir.path(), None, None, None, None, None).unwrap();
+        let listing = all_issues(dir.path(), None, None, None, None, None);
 
         let ids: Vec<&str> = listing.issues.iter().map(|i| i.id.as_str()).collect();
         assert_eq!(ids, vec!["1", "2"]);
@@ -682,9 +687,7 @@ mod tests {
             "---\nnot valid yaml: [\n---\n\n# My Title\n",
         )
         .unwrap();
-        let issues = all_issues(dir.path(), None, None, None, None, None)
-            .unwrap()
-            .issues;
+        let issues = all_issues(dir.path(), None, None, None, None, None).issues;
         let issue = issues.iter().find(|i| i.id == "5").unwrap();
         assert_eq!(issue.status, Status::Unknown);
         assert_eq!(issue.title, "My Title");
@@ -698,9 +701,7 @@ mod tests {
             "---\nnot valid yaml: [\n---\n\nno h1 here\n",
         )
         .unwrap();
-        let issues = all_issues(dir.path(), None, None, None, None, None)
-            .unwrap()
-            .issues;
+        let issues = all_issues(dir.path(), None, None, None, None, None).issues;
         let issue = issues.iter().find(|i| i.id == "6").unwrap();
         assert_eq!(issue.title, "6-no-title");
     }
@@ -744,9 +745,7 @@ mod tests {
             "---\nstatus: open\nlabels: [bug-report]\n---\n\n# B\n",
         )
         .unwrap();
-        let issues = all_issues(dir.path(), None, None, Some("bug"), None, None)
-            .unwrap()
-            .issues;
+        let issues = all_issues(dir.path(), None, None, Some("bug"), None, None).issues;
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].id, "1");
     }

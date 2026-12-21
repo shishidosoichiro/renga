@@ -279,14 +279,9 @@ fn emit_issues<W: Write>(
     // Never fail a TAB press over bad data: emit what could be read. A file
     // that cannot be read gets a warning on stderr, which the shell wrappers
     // redirect to /dev/null.
-    let issues = match all_issues(&ctx.issues_dir, None, None, None, None, None) {
-        Ok(listing) => {
-            super::print_warnings(listing.warnings);
-            listing.issues
-        }
-        Err(_) => Vec::new(),
-    };
-    for issue in issues.iter().filter(|issue| keep(issue)) {
+    let listing = all_issues(&ctx.issues_dir, None, None, None, None, None);
+    super::print_warnings(listing.warnings);
+    for issue in listing.issues.iter().filter(|issue| keep(issue)) {
         writeln!(out, "{}\t{}", issue.id, issue.title)?;
     }
     Ok(())
