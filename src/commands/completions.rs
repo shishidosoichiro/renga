@@ -273,7 +273,7 @@ fn emit_issues<W: Write>(
     ctx: &Context,
     keep: impl Fn(&Issue) -> bool,
 ) -> io::Result<()> {
-    if !ctx.issues_dir.exists() {
+    if !ctx.has_issues_dir() {
         return Ok(());
     }
     // Never fail a TAB press over bad data: emit what could be read. A file

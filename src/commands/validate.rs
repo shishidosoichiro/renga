@@ -9,9 +9,10 @@ use std::{
 use crate::{
     cli::ValidateArgs, domain::frontmatter::split_frontmatter, domain::issue::Issue,
     domain::issue::Status, store::find::collect_issue_files, store::find::parse_issue,
-    store::layout::canonical_status_dir, store::layout::id_prefix, store::layout::is_dir_based,
-    store::layout::issue_file_id, store::layout::issue_root,
-    store::layout::validate_area_for_group_by, store::write::relocate_issue, store::Context,
+    store::find::read_issue_file, store::layout::canonical_status_dir, store::layout::id_prefix,
+    store::layout::is_dir_based, store::layout::issue_file_id, store::layout::issue_root,
+    store::layout::validate_area_for_group_by, store::write::relocate_issue_unless_taken,
+    store::write::Relocation, store::Context,
 };
 
 /// A single validation finding.
@@ -73,7 +74,7 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
         }
 
         let content =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+            read_issue_file(path).with_context(|| format!("reading {}", path.display()))?;
         let has_status = frontmatter_declares_status(&content);
         match parse_issue(path, &content) {
             Ok(issue) => {
@@ -246,18 +247,11 @@ fn writable_status_dir(status: Status) -> Option<&'static str> {
 }
 
 fn correct_status_directory(issue: &Issue, dest_dir: &Path, ctx: &Context) -> Result<Correction> {
-    std::fs::create_dir_all(dest_dir)?;
-
-    let entry_name = issue_root(&issue.path)
-        .file_name()
-        .with_context(|| format!("invalid path: {}", issue.path.display()))?;
-    let dest_entry = dest_dir.join(entry_name);
-    if dest_entry.exists() {
-        anyhow::bail!("{} already exists", dest_entry.display());
-    }
-
+    let dest_path = match relocate_issue_unless_taken(&issue.path, &issue.raw_content, dest_dir)? {
+        Relocation::Moved(dest_path) => dest_path,
+        Relocation::Taken(dest_entry) => anyhow::bail!("{} already exists", dest_entry.display()),
+    };
     let from = rel_path(&issue.path, &ctx.issues_dir);
-    let dest_path = relocate_issue(&issue.path, &issue.raw_content, dest_dir)?;
     let to = rel_path(&dest_path, &ctx.issues_dir);
     Ok(Correction { from, to })
 }

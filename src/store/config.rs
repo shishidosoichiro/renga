@@ -1,6 +1,9 @@
 //! Configuration loaded from `.renga.yml`.
 
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context as _, Result};
 use serde::Deserialize;
@@ -64,13 +67,23 @@ impl Default for Config {
     }
 }
 
+/// The path of the project's `.renga.yml`, whether or not it exists.
+pub(crate) fn config_path(project_root: &Path) -> PathBuf {
+    project_root.join(".renga.yml")
+}
+
+/// Whether the project has a `.renga.yml`.
+pub(crate) fn config_exists(project_root: &Path) -> bool {
+    config_path(project_root).exists()
+}
+
 impl Config {
     /// Load configuration from `.renga.yml` in the given directory.
     ///
     /// Returns a default [`Config`] if the file does not exist.
     /// Unknown keys in the file are silently ignored.
     pub fn load(project_root: &Path) -> Result<Self> {
-        let path = project_root.join(".renga.yml");
+        let path = config_path(project_root);
         if !path.exists() {
             return Ok(Config::default());
         }

@@ -3,15 +3,16 @@
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
-use walkdir::WalkDir;
 
 use crate::{
     domain::frontmatter::frontmatter_has_type, domain::frontmatter::insert_type_field,
-    domain::frontmatter::ISSUE_TYPE, store::find::collect_issue_files, store::find::parse_issue,
-    store::layout::canonical_status_dir, store::layout::extract_id, store::layout::is_dir_based,
-    store::layout::is_issue_file_name, store::layout::issue_root,
-    store::layout::validate_area_for_group_by, store::write::convert_flat_to_dir,
-    store::write::relocate_issue, store::Context,
+    domain::frontmatter::ISSUE_TYPE, store::find::collect_issue_files,
+    store::find::legacy_flat_issue_files, store::find::parse_issue, store::find::read_issue_file,
+    store::layout::canonical_status_dir, store::layout::dir_form_root, store::layout::extract_id,
+    store::layout::is_dir_based, store::layout::issue_root,
+    store::layout::validate_area_for_group_by, store::write::convert_flat_to_dir_unless_taken,
+    store::write::move_issue_unless_taken, store::write::relocate_issue_unless_taken,
+    store::write::write_issue_file, store::write::Relocation, store::Context,
 };
 
 /// Run the migrate command.
@@ -31,19 +32,9 @@ use crate::{
 pub fn run(ctx: &Context) -> Result<()> {
     ctx.check_issues_dir()?;
 
-    for status in ["open", "pending", "in-progress", "done", "unknown"] {
-        std::fs::create_dir_all(ctx.status_dir(status))?;
-    }
+    ctx.create_status_dirs()?;
 
-    let flat_files: Vec<_> = WalkDir::new(&ctx.issues_dir)
-        .min_depth(1)
-        .max_depth(1)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_file())
-        .filter(|e| is_issue_file_name(&e.file_name().to_string_lossy()))
-        .map(|e| e.path().to_path_buf())
-        .collect();
+    let flat_files = legacy_flat_issue_files(&ctx.issues_dir);
 
     // Keyed by the issue's numeric ID (stable across any number of hops —
     // flat -> status in step 1, flat -> dir-based in step 2, status ->
@@ -53,25 +44,23 @@ pub fn run(ctx: &Context) -> Result<()> {
 
     for path in &flat_files {
         let content =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+            read_issue_file(path).with_context(|| format!("reading {}", path.display()))?;
         let status_str = match parse_issue(path, &content) {
             Ok(issue) => issue.status.to_string(),
             Err(_) => "unknown".to_string(),
         };
         let dest_dir = ctx.status_dir(&status_str);
-        let file_name = path
-            .file_name()
-            .with_context(|| format!("invalid path: {}", path.display()))?;
-        let dest = dest_dir.join(file_name);
-        if dest.exists() {
-            eprintln!(
-                "warning: skipping {} — {} already exists",
-                path.display(),
-                dest.display()
-            );
-            continue;
-        }
-        std::fs::rename(path, &dest)?;
+        let dest = match move_issue_unless_taken(path, &dest_dir)? {
+            Relocation::Moved(dest) => dest,
+            Relocation::Taken(taken) => {
+                eprintln!(
+                    "warning: skipping {} — {} already exists",
+                    path.display(),
+                    taken.display()
+                );
+                continue;
+            }
+        };
         println!("{} -> {}", path.display(), dest.display());
         moved.insert(extract_id(&dest));
     }
@@ -89,22 +78,22 @@ pub fn run(ctx: &Context) -> Result<()> {
                 continue;
             }
             dir_candidates += 1;
-            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            let Some(parent) = path.parent() else {
-                continue;
-            };
-            let dest_dir = parent.join(stem);
-            if dest_dir.exists() {
-                eprintln!(
-                    "warning: skipping {} — {} already exists",
-                    path.display(),
-                    dest_dir.display()
-                );
+            // A file name that is not UTF-8 has no directory form; leave the
+            // file as it is, without a warning.
+            if dir_form_root(&path).is_none() {
                 continue;
             }
-            let readme = convert_flat_to_dir(&path)?;
+            let readme = match convert_flat_to_dir_unless_taken(&path)? {
+                Relocation::Moved(readme) => readme,
+                Relocation::Taken(taken) => {
+                    eprintln!(
+                        "warning: skipping {} — {} already exists",
+                        path.display(),
+                        taken.display()
+                    );
+                    continue;
+                }
+            };
             println!("{} -> {}", path.display(), readme.display());
             moved.insert(extract_id(&readme));
         }
@@ -116,8 +105,8 @@ pub fn run(ctx: &Context) -> Result<()> {
         // Re-scan fresh so any moves/conversions from steps 1-2 above are
         // reflected.
         for path in collect_issue_files(&ctx.issues_dir) {
-            let content = std::fs::read_to_string(&path)
-                .with_context(|| format!("reading {}", path.display()))?;
+            let content =
+                read_issue_file(&path).with_context(|| format!("reading {}", path.display()))?;
             let (area, status_str) = match parse_issue(&path, &content) {
                 Ok(issue) => (issue.area, issue.status.to_string()),
                 Err(_) => (String::new(), "unknown".to_string()),
@@ -133,19 +122,17 @@ pub fn run(ctx: &Context) -> Result<()> {
                 continue;
             }
             area_candidates += 1;
-            let Some(entry_name) = issue_root(&path).file_name() else {
-                continue;
+            let dest = match relocate_issue_unless_taken(&path, &content, &expected_dir)? {
+                Relocation::Moved(dest) => dest,
+                Relocation::Taken(taken) => {
+                    eprintln!(
+                        "warning: skipping {} — {} already exists",
+                        path.display(),
+                        taken.display()
+                    );
+                    continue;
+                }
             };
-            let dest_entry = expected_dir.join(entry_name);
-            if dest_entry.exists() {
-                eprintln!(
-                    "warning: skipping {} — {} already exists",
-                    path.display(),
-                    dest_entry.display()
-                );
-                continue;
-            }
-            let dest = relocate_issue(&path, &content, &expected_dir)?;
             println!("{} -> {}", path.display(), dest.display());
             moved.insert(extract_id(&dest));
         }
@@ -154,8 +141,8 @@ pub fn run(ctx: &Context) -> Result<()> {
     // Re-scan fresh so issues moved by steps 1-3 are found at their new paths.
     let mut typed = 0usize;
     for path in collect_issue_files(&ctx.issues_dir) {
-        let content = std::fs::read_to_string(&path)
-            .with_context(|| format!("reading {}", path.display()))?;
+        let content =
+            read_issue_file(&path).with_context(|| format!("reading {}", path.display()))?;
         if frontmatter_has_type(&content) != Some(false) {
             continue;
         }
@@ -166,7 +153,7 @@ pub fn run(ctx: &Context) -> Result<()> {
                 continue;
             }
         };
-        std::fs::write(&path, updated).with_context(|| format!("writing {}", path.display()))?;
+        write_issue_file(&path, &updated).with_context(|| format!("writing {}", path.display()))?;
         typed += 1;
     }
 

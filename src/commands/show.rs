@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::{
     cli::ShowArgs, domain::issue::Priority, domain::issue::Status, store::find::find_issue,
-    store::find::load_issue, store::Context, store::FbimError,
+    store::find::load_issue, store::find::read_issue_file, store::Context, store::FbimError,
 };
 
 /// Run the show command.
@@ -67,7 +67,7 @@ pub fn run(args: ShowArgs, ctx: &Context) -> Result<()> {
         };
         println!("{}", serde_json::to_string_pretty(&row)?);
     } else {
-        let content = std::fs::read_to_string(&path)?;
+        let content = read_issue_file(&path)?;
         print!("{content}");
     }
 

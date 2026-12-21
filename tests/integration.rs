@@ -801,6 +801,38 @@ fn reopen_moves_from_done() {
 }
 
 #[test]
+fn reopen_rewrites_a_done_issue_filed_under_open_in_place() {
+    let dir = setup();
+    let path = dir.path().join("issues/open/1-misfiled.md");
+    fs::write(&path, "---\nstatus: done\n---\n\n# Misfiled\n").unwrap();
+
+    renga(&dir)
+        .args(["reopen", "1"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("issues/open/1-misfiled.md"));
+
+    let content = fs::read_to_string(&path).unwrap();
+    assert!(content.contains("status: open"), "{content}");
+}
+
+#[test]
+fn reopen_rejects_an_issue_that_is_already_open() {
+    let dir = setup();
+    renga(&dir).args(["create", "Fresh"]).assert().success();
+
+    renga(&dir)
+        .args(["reopen", "1"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "error: issue 1 already exists as an open issue",
+        ));
+
+    assert!(dir.path().join("issues/open/1-fresh.md").exists());
+}
+
+#[test]
 fn reopen_pending_issue() {
     let dir = setup();
     renga(&dir).args(["create", "Blocked"]).assert().success();

@@ -183,6 +183,15 @@ pub(crate) fn file_stem_title(path: &Path) -> String {
         .to_string()
 }
 
+/// The directory that the flat-file issue at `path` (`N-slug.md`) becomes
+/// when converted to a directory-based issue (`N-slug/`), next to the file.
+/// `None` when the path has no parent or no file name, or the file name is
+/// not valid UTF-8.
+pub(crate) fn dir_form_root(path: &Path) -> Option<PathBuf> {
+    let stem = path.file_stem()?.to_str()?;
+    Some(path.parent()?.join(stem))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -2,12 +2,15 @@
 
 use anyhow::Result;
 
-use crate::store::Context;
+use crate::store::{
+    config::{config_exists, config_path},
+    Context,
+};
 
 /// Run the info command.
 pub fn run(ctx: &Context) -> Result<()> {
-    let config_path = ctx.project_root.join(".renga.yml");
-    let config_status = if config_path.exists() {
+    let config_path = config_path(&ctx.project_root);
+    let config_status = if config_exists(&ctx.project_root) {
         config_path.display().to_string()
     } else {
         format!("{} (not found — using defaults)", config_path.display())

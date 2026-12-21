@@ -64,6 +64,20 @@ pub(crate) fn read_issue_file(path: &Path) -> Result<String> {
     Ok(std::fs::read_to_string(path)?)
 }
 
+/// Issue files that sit directly in `issues_dir`, the layout from before
+/// per-status directories, which `renga migrate` moves into them.
+pub(crate) fn legacy_flat_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
+    WalkDir::new(issues_dir)
+        .min_depth(1)
+        .max_depth(1)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .filter(|e| is_issue_file_name(&e.file_name().to_string_lossy()))
+        .map(|e| e.path().to_path_buf())
+        .collect()
+}
+
 /// Read the file at `path` and parse it as an issue.
 pub(crate) fn load_issue(path: &Path) -> Result<Issue> {
     let content = read_issue_file(path).with_context(|| format!("reading {}", path.display()))?;

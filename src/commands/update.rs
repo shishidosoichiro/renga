@@ -11,9 +11,10 @@ use crate::{
     domain::frontmatter::set_status_and_times, domain::frontmatter::split_frontmatter,
     domain::issue::replace_or_prepend_heading, domain::label::validate_label,
     domain::label::validate_label_chars, store::find::find_editable_issue,
-    store::find::parse_issue, store::layout::is_dir_based, store::layout::issue_root,
-    store::layout::validate_area_for_group_by, store::write::convert_flat_to_dir,
-    store::write::relocate_issue, store::Context, store::FbimError,
+    store::find::parse_issue, store::find::read_issue_file,
+    store::layout::validate_area_for_group_by, store::write::convert_dir_to_flat,
+    store::write::convert_flat_to_dir, store::write::relocate_issue, store::Context,
+    store::FbimError,
 };
 
 #[derive(Deserialize)]
@@ -71,7 +72,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         };
     }
 
-    let mut content = std::fs::read_to_string(&path)?;
+    let mut content = read_issue_file(&path)?;
     parse_issue(&path, &content)?;
 
     if let Some(priority) = &input.priority {
@@ -261,33 +262,7 @@ fn convert_to_dir(path: &Path, ctx: &Context) -> Result<()> {
 }
 
 fn convert_to_file(path: &Path, ctx: &Context) -> Result<()> {
-    if !is_dir_based(path) {
-        anyhow::bail!("issue is already a flat file");
-    }
-    let issue_dir = issue_root(path);
-    let entries: Vec<_> = std::fs::read_dir(issue_dir)
-        .with_context(|| format!("failed to read {}", issue_dir.display()))?
-        .collect::<std::io::Result<_>>()?;
-    let only_readme =
-        entries.len() == 1 && entries[0].file_name() == std::ffi::OsStr::new("README.md");
-    if !only_readme {
-        anyhow::bail!(
-            "cannot collapse: {} contains files other than README.md",
-            issue_dir.display()
-        );
-    }
-    let dir_name = issue_dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .with_context(|| format!("invalid path: {}", issue_dir.display()))?;
-    let parent = issue_dir
-        .parent()
-        .with_context(|| format!("invalid path: {}", issue_dir.display()))?;
-    let dest = parent.join(format!("{dir_name}.md"));
-    std::fs::rename(path, &dest)
-        .with_context(|| format!("failed to move {} to {}", path.display(), dest.display()))?;
-    std::fs::remove_dir(issue_dir)
-        .with_context(|| format!("failed to remove {}", issue_dir.display()))?;
+    let dest = convert_dir_to_flat(path)?;
     super::write_readme(ctx)?;
     println!("{}", dest.display());
     Ok(())

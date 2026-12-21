@@ -26,6 +26,9 @@ pub(crate) enum FbimError {
     IssuesDirNotFound,
 }
 
+/// The directories directly under the issues directory, one for each status.
+const STATUS_DIRS: [&str; 5] = ["open", "pending", "in-progress", "done", "unknown"];
+
 /// Runtime context shared across all command handlers.
 pub(crate) struct Context {
     /// The project root directory (where `.renga.yml` or `issues/` was found).
@@ -37,10 +40,29 @@ pub(crate) struct Context {
 }
 
 impl Context {
+    /// Whether the issues directory exists.
+    pub(crate) fn has_issues_dir(&self) -> bool {
+        self.issues_dir.exists()
+    }
+
     /// Return an error if the issues directory does not exist.
     pub(crate) fn check_issues_dir(&self) -> Result<()> {
-        if !self.issues_dir.exists() {
+        if !self.has_issues_dir() {
             return Err(FbimError::IssuesDirNotFound.into());
+        }
+        Ok(())
+    }
+
+    /// Whether every directory in [`STATUS_DIRS`] exists.
+    pub(crate) fn has_status_dirs(&self) -> bool {
+        STATUS_DIRS.iter().all(|s| self.status_dir(s).exists())
+    }
+
+    /// Create every directory in [`STATUS_DIRS`] that does not exist yet,
+    /// along with the issues directory itself.
+    pub(crate) fn create_status_dirs(&self) -> Result<()> {
+        for status in STATUS_DIRS {
+            std::fs::create_dir_all(self.status_dir(status))?;
         }
         Ok(())
     }

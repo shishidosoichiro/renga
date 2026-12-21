@@ -10,7 +10,7 @@ use crate::{
     domain::frontmatter::set_frontmatter_labels, domain::frontmatter::CREATED_AT,
     domain::frontmatter::ISSUE_TYPE, domain::label::validate_label, store::find::find_issue,
     store::find::next_id, store::layout::make_slug, store::layout::validate_area_for_group_by,
-    store::Context,
+    store::write::create_issue, store::Context,
 };
 
 #[derive(Deserialize)]
@@ -72,15 +72,6 @@ pub fn run(args: CreateArgs, ctx: &Context) -> Result<()> {
         }
         None => next_id(&ctx.issues_dir)?,
     };
-    let open_dir = super::canonical_dir(ctx, &input.area, "open");
-    std::fs::create_dir_all(&open_dir)?;
-    let path = if use_dir {
-        let dir = open_dir.join(format!("{id}-{slug}"));
-        std::fs::create_dir(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
-        dir.join("README.md")
-    } else {
-        open_dir.join(format!("{id}-{slug}.md"))
-    };
 
     let body_section = match input.body.as_deref() {
         Some(b) if !b.is_empty() => format!("\n{b}\n"),
@@ -105,14 +96,8 @@ pub fn run(args: CreateArgs, ctx: &Context) -> Result<()> {
     }
     content = set_frontmatter_field(&content, CREATED_AT, &now_rfc3339())?;
 
-    std::io::Write::write_all(
-        &mut std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .with_context(|| format!("failed to create {}", path.display()))?,
-        content.as_bytes(),
-    )?;
+    let open_dir = super::canonical_dir(ctx, &input.area, "open");
+    let path = create_issue(&open_dir, &format!("{id}-{slug}"), use_dir, &content)?;
     super::write_readme(ctx)?;
     println!("{}", path.display());
 

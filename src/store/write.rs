@@ -1,10 +1,118 @@
-//! Moving issue files and converting them between the flat and directory forms.
+//! Creating, rewriting, and moving issue files, and converting them between
+//! the flat and directory forms.
 
-use std::path::{Path, PathBuf};
+use std::{
+    io::Write as _,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context as _, Result};
 
-use crate::store::layout::{is_dir_based, issue_root};
+use crate::store::layout::{dir_form_root, is_dir_based, issue_root};
+
+/// Create a new issue in `dir` from `content`, and return the path of its
+/// primary file.
+///
+/// The issue is the file `<entry_name>.md`, or with `use_dir` the directory
+/// `<entry_name>/` holding `README.md`. `dir` is created if missing. Fails
+/// rather than overwrite anything already at that path.
+pub(crate) fn create_issue(
+    dir: &Path,
+    entry_name: &str,
+    use_dir: bool,
+    content: &str,
+) -> Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let path = if use_dir {
+        let issue_dir = dir.join(entry_name);
+        std::fs::create_dir(&issue_dir)
+            .with_context(|| format!("failed to create {}", issue_dir.display()))?;
+        issue_dir.join("README.md")
+    } else {
+        dir.join(format!("{entry_name}.md"))
+    };
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .with_context(|| format!("failed to create {}", path.display()))?
+        .write_all(content.as_bytes())?;
+    Ok(path)
+}
+
+/// Overwrite the issue file at `path` with `content`, in place.
+///
+/// The error does not name the path: add it with `with_context` where the
+/// message needs it.
+pub(crate) fn write_issue_file(path: &Path, content: &str) -> Result<()> {
+    Ok(std::fs::write(path, content)?)
+}
+
+/// What a move that refuses to overwrite did.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Relocation {
+    /// The issue moved; this is the path of its primary file now.
+    Moved(PathBuf),
+    /// Nothing moved, because this file or directory already occupies the
+    /// destination.
+    Taken(PathBuf),
+}
+
+/// The entry that the issue at `path` becomes in `dest_dir`, and whether
+/// another file or directory of that name already occupies it. The issue's
+/// own entry does not count.
+fn destination_entry(path: &Path, dest_dir: &Path) -> Result<(PathBuf, bool)> {
+    let src_root = issue_root(path);
+    let entry_name = src_root
+        .file_name()
+        .with_context(|| format!("invalid path: {}", path.display()))?;
+    let dest_entry = dest_dir.join(entry_name);
+    let taken = dest_entry != src_root && dest_entry.exists();
+    Ok((dest_entry, taken))
+}
+
+/// Like [`relocate_issue`], but leave everything as it is and return
+/// [`Relocation::Taken`] when another file or directory of the same name is
+/// already in `dest_dir`.
+pub(crate) fn relocate_issue_unless_taken(
+    path: &Path,
+    content: &str,
+    dest_dir: &Path,
+) -> Result<Relocation> {
+    let (dest_entry, taken) = destination_entry(path, dest_dir)?;
+    if taken {
+        return Ok(Relocation::Taken(dest_entry));
+    }
+    relocate_issue(path, content, dest_dir).map(Relocation::Moved)
+}
+
+/// Move the issue at `path` into `dest_dir` with a single rename, without
+/// rewriting it, unless another file or directory of the same name is
+/// already there. `dest_dir` must exist.
+pub(crate) fn move_issue_unless_taken(path: &Path, dest_dir: &Path) -> Result<Relocation> {
+    let (dest_root, taken) = destination_entry(path, dest_dir)?;
+    if taken {
+        return Ok(Relocation::Taken(dest_root));
+    }
+    std::fs::rename(issue_root(path), &dest_root)?;
+    let primary = if is_dir_based(path) {
+        dest_root.join("README.md")
+    } else {
+        dest_root
+    };
+    Ok(Relocation::Moved(primary))
+}
+
+/// Like [`convert_flat_to_dir`], but leave the file as it is and return
+/// [`Relocation::Taken`] when something already occupies the directory it
+/// would become.
+pub(crate) fn convert_flat_to_dir_unless_taken(path: &Path) -> Result<Relocation> {
+    let dir = dir_form_root(path).with_context(|| format!("invalid path: {}", path.display()))?;
+    if dir.exists() {
+        return Ok(Relocation::Taken(dir));
+    }
+    convert_flat_to_dir(path).map(Relocation::Moved)
+}
 
 /// Move an issue to `dest_dir`, writing `content` first.
 ///
@@ -62,19 +170,50 @@ pub(crate) fn convert_flat_to_dir(path: &Path) -> Result<PathBuf> {
     if is_dir_based(path) {
         anyhow::bail!("issue is already a directory: {}", path.display());
     }
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .with_context(|| format!("invalid path: {}", path.display()))?;
-    let parent = path
-        .parent()
-        .with_context(|| format!("invalid path: {}", path.display()))?;
-    let dir = parent.join(stem);
+    let dir = dir_form_root(path).with_context(|| format!("invalid path: {}", path.display()))?;
     std::fs::create_dir(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
     let readme = dir.join("README.md");
     std::fs::rename(path, &readme)
         .with_context(|| format!("failed to move {} to {}", path.display(), readme.display()))?;
     Ok(readme)
+}
+
+/// Convert a directory-based issue (`N-title/README.md`) back into a flat
+/// file (`N-title.md`) in the same directory, and return the file's path.
+///
+/// # Errors
+///
+/// Returns an error if the issue is already a flat file, or if its directory
+/// holds anything besides `README.md`.
+pub(crate) fn convert_dir_to_flat(path: &Path) -> Result<PathBuf> {
+    if !is_dir_based(path) {
+        anyhow::bail!("issue is already a flat file");
+    }
+    let issue_dir = issue_root(path);
+    let entries: Vec<_> = std::fs::read_dir(issue_dir)
+        .with_context(|| format!("failed to read {}", issue_dir.display()))?
+        .collect::<std::io::Result<_>>()?;
+    let only_readme =
+        entries.len() == 1 && entries[0].file_name() == std::ffi::OsStr::new("README.md");
+    if !only_readme {
+        anyhow::bail!(
+            "cannot collapse: {} contains files other than README.md",
+            issue_dir.display()
+        );
+    }
+    let dir_name = issue_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .with_context(|| format!("invalid path: {}", issue_dir.display()))?;
+    let parent = issue_dir
+        .parent()
+        .with_context(|| format!("invalid path: {}", issue_dir.display()))?;
+    let dest = parent.join(format!("{dir_name}.md"));
+    std::fs::rename(path, &dest)
+        .with_context(|| format!("failed to move {} to {}", path.display(), dest.display()))?;
+    std::fs::remove_dir(issue_dir)
+        .with_context(|| format!("failed to remove {}", issue_dir.display()))?;
+    Ok(dest)
 }
 
 #[cfg(test)]
@@ -201,5 +340,79 @@ mod tests {
 
         assert!(convert_flat_to_dir(&path).is_err());
         assert!(path.exists());
+    }
+
+    #[test]
+    fn create_issue_refuses_to_overwrite_an_existing_file() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("1-task.md");
+        std::fs::write(&path, "old").unwrap();
+
+        let err = create_issue(dir.path(), "1-task", false, "new").unwrap_err();
+
+        assert!(err.to_string().starts_with("failed to create "), "{err}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+    }
+
+    #[test]
+    fn relocate_issue_unless_taken_rewrites_an_issue_already_in_place() {
+        // The issue's own entry in `dest_dir` does not count as taken.
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("1-task.md");
+        std::fs::write(&path, "old").unwrap();
+
+        let result = relocate_issue_unless_taken(&path, "new", dir.path()).unwrap();
+
+        assert_eq!(result, Relocation::Moved(path.clone()));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    }
+
+    #[test]
+    fn relocate_issue_unless_taken_leaves_both_issues_alone_when_taken() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("1-task.md");
+        std::fs::write(&path, "mine").unwrap();
+        let done = dir.path().join("done");
+        std::fs::create_dir(&done).unwrap();
+        std::fs::write(done.join("1-task.md"), "theirs").unwrap();
+
+        let result = relocate_issue_unless_taken(&path, "new", &done).unwrap();
+
+        assert_eq!(result, Relocation::Taken(done.join("1-task.md")));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
+        assert_eq!(
+            std::fs::read_to_string(done.join("1-task.md")).unwrap(),
+            "theirs"
+        );
+    }
+
+    #[test]
+    fn convert_dir_to_flat_rejects_a_flat_file() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("1-task.md");
+        std::fs::write(&path, "x").unwrap();
+
+        let err = convert_dir_to_flat(&path).unwrap_err();
+
+        assert_eq!(err.to_string(), "issue is already a flat file");
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn move_issue_unless_taken_renames_a_dir_based_issue_whole() {
+        let dir = TempDir::new().unwrap();
+        let issue_dir = dir.path().join("1-task");
+        std::fs::create_dir(&issue_dir).unwrap();
+        std::fs::write(issue_dir.join("README.md"), "x").unwrap();
+        std::fs::write(issue_dir.join("notes.txt"), "y").unwrap();
+        let open = dir.path().join("open");
+        std::fs::create_dir(&open).unwrap();
+
+        let result = move_issue_unless_taken(&issue_dir.join("README.md"), &open).unwrap();
+
+        let moved = open.join("1-task");
+        assert_eq!(result, Relocation::Moved(moved.join("README.md")));
+        assert!(moved.join("notes.txt").exists());
+        assert!(!issue_dir.exists());
     }
 }
