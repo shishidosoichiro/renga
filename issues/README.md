@@ -21,6 +21,8 @@ Closed issues are moved to `done/`.
 | [283](open/283-codex-用の-custom-agent-定義を-codex-agents-に置き-claude-agents-の定.md) | open | medium | Codex 用の custom agent 定義を .codex/agents/ に置き、.claude/agents/ の定義を参照させる |
 | [298](open/298-retro-索引を古い-renga-で作り直してしまった.md) | open | medium | retro: 索引を古い renga で作り直してしまった |
 | [299](open/299-improve-unverified-premise.md) | open | high | improve: unverified-premise |
+| [302](open/302-retro-architecture-md-とは何かを原典で確かめずに-layers-節を書.md) | open | medium | retro: ARCHITECTURE.md とは何かを原典で確かめずに Layers 節を書いた |
+| [303](open/303-improve-unread-source.md) | open | high | improve: unread-source |
 
 ---
 
