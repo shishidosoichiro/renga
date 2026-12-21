@@ -55,6 +55,7 @@ Closed issues are moved to `done/`.
 | [289](open/289-frontmatter-の読み書きを-yaml-の構文木にそろえる.md) | open | medium | frontmatter の読み書きを YAML の構文木にそろえる |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
 | [301](open/301-コマンドが直接行っているファイル操作を-store-に寄せる.md) | open | medium | コマンドが直接行っているファイル操作を store に寄せる |
+| [304](open/304-他のモジュールが使う関数のうち-doc-コメントが無いものが.md) | open | low | 他のモジュールが使う関数のうち、doc コメントが無いものがある |
 
 ---
 

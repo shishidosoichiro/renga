@@ -5,11 +5,9 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::{
-    cli::PendingArgs,
-    issue::{
-        find_active_issue, now_rfc3339, relocate_issue, set_status_for_transition, Issue, Status,
-    },
-    readme, Context, FbimError,
+    cli::PendingArgs, commands::now_rfc3339, domain::frontmatter::set_status_for_transition,
+    domain::issue::Status, store::find::find_active_issue, store::find::parse_issue, store::readme,
+    store::write::relocate_issue, store::Context, store::FbimError,
 };
 
 /// Run the pending command.
@@ -47,7 +45,7 @@ fn move_one(id: &str, ctx: &Context) -> Result<PathBuf> {
     // Tolerate unparseable frontmatter (pre-group_by behavior): fall back to
     // no area, which places the issue at the flat `issues/pending/`
     // directory regardless of group_by.
-    let area = Issue::parse(&path, &content).map_or_else(|_| String::new(), |issue| issue.area);
+    let area = parse_issue(&path, &content).map_or_else(|_| String::new(), |issue| issue.area);
     let updated = set_status_for_transition(&content, &path, Status::Pending, &now_rfc3339());
 
     let dest_dir = ctx.canonical_dir(&area, "pending");

@@ -2,7 +2,10 @@
 
 use anyhow::{Context as _, Result};
 
-use crate::{cli::EditArgs, issue::find_editable_issue, readme, Context, FbimError};
+use crate::{
+    cli::EditArgs, store::find::find_editable_issue, store::readme, store::Context,
+    store::FbimError,
+};
 
 /// Run the edit command.
 pub fn run(args: EditArgs, ctx: &Context) -> Result<()> {

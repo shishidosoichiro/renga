@@ -40,12 +40,12 @@ Dependencies point downward: entry, commands, store, domain, from top to bottom.
 
 ## Code map
 
-Each subcommand lives in its own file under `src/commands/`, in the commands layer. The code that finds, parses, rewrites, and places issue files lives in `src/issue.rs`, which holds both the domain and the store. `src/project.rs`, `src/config.rs`, and `src/readme.rs` belong to the store. `src/cli.rs` is the cli layer, and `src/main.rs` and `src/lib.rs` are the entry layer. A command runs through these calls:
+Each layer has its own place in `src/`: `src/domain/`, `src/store/`, and `src/commands/` hold one layer each, `src/cli.rs` is the cli layer, and `src/main.rs` and `src/lib.rs` are the entry layer. A command runs through these calls:
 
 ```
 main.rs  main                  prints any returned error and exits with code 1
   → lib.rs  run                finds the project root, loads .renga.yml, builds Context
-    → commands/<name>.rs  run  does the work through functions in issue.rs
+    → commands/<name>.rs  run  does the work through the store and the domain
 ```
 
 ### `src/cli.rs`
@@ -54,17 +54,11 @@ The clap definitions: `Cli`, the `Command` enum, and one `*Args` struct per subc
 
 ### `src/lib.rs`
 
-`run` dispatches to the command handlers. It is the only public item of the library: every module is private, the `renga` binary is the only caller of `run`, and tools read issues through `list --json` and `show --json`. `Context` carries the project root, the issues directory, and the loaded `Config` to the handlers that work on issues. `FbimError` holds the errors specific to renga, such as an unknown issue ID; its name comes from the project's former name, File-Based Issue Management.
+`run` dispatches to the command handlers. It is the only public item of the library: every module is private, the `renga` binary is the only caller of `run`, and tools read issues through `list --json` and `show --json`.
 
-### `src/project.rs` and `src/config.rs`
+### `src/domain/`
 
-`find_project_root` walks up from the current directory. It stops at the first directory that contains `.renga.yml` or `issues/`, and checks `.renga.yml` first in each directory. `Config` is the parsed `.renga.yml`; its `Defaults` hold the values used when a flag is omitted.
-
-### `src/issue.rs`
-
-The core of renga. The entry points are the `Issue` type, which a file parses into, and the lookup functions `find_issue`, `find_active_issue`, and `find_editable_issue`. The rest of the module lists issue files, assigns IDs, edits frontmatter, and decides where a file belongs.
-
-**Architecture invariant:** frontmatter `status` is meant to be the source of truth, and the status directory mirrors it. Lookup by ID is the one place that looks at the directory first: whether an issue counts as done is decided by whether it sits under `done/`. A file under `done/` whose frontmatter says it is active is the only mismatch that lookup resolves in favor of the frontmatter.
+The `Issue` type with its `Status` and `Priority` (`issue.rs`), label rules and the label filter of `list` (`label.rs`), and reading and editing frontmatter (`frontmatter.rs`). `Issue::parse` builds an issue from the text of its file; the caller passes in the ID and the fallback title, which come from the file name. A path reaches the domain only as a value: an issue keeps its path, and error messages name it, but the domain never opens it.
 
 **Architecture invariant:** frontmatter is edited as YAML through a lossless syntax tree (the `yaml-edit` crate), never as lines of text. Only the values an edit touches change; comments, key order, keys that renga does not know, and the formatting of other keys survive. A value is replaced whole whatever its YAML style, and an edit whose result would not parse back is refused. Frontmatter that is not valid YAML is not edited.
 
@@ -72,21 +66,29 @@ The core of renga. The entry points are the `Issue` type, which a file parses in
 
 **Architecture invariant:** the ID lives only in the file name, and the title lives only in the body's first H1 heading. Neither is stored in frontmatter.
 
+### `src/store/`
+
+`Context` (`mod.rs`) carries the project root, the issues directory, and the loaded `Config` to the handlers. `FbimError` holds the errors specific to renga, such as an unknown issue ID; its name comes from the project's former name, File-Based Issue Management.
+
+- `find.rs`: the lookup functions `find_issue`, `find_active_issue`, and `find_editable_issue`; `all_issues`, which lists issues; `next_id`; and `parse_issue` and `load_issue`, which read the ID and fallback title from the file name and call `Issue::parse`.
+- `layout.rs`: file names (IDs and slugs) and the directory each issue belongs in.
+- `write.rs`: moving an issue file and converting it between the flat and directory forms.
+- `project.rs` and `config.rs`: `find_project_root` walks up from the current directory. It stops at the first directory that contains `.renga.yml` or `issues/`, and checks `.renga.yml` first in each directory. `Config` is the parsed `.renga.yml`; its `Defaults` hold the values used when a flag is omitted.
+- `readme.rs`: generates `issues/README.md` from the parsed issues.
+
+**Architecture invariant:** frontmatter `status` is meant to be the source of truth, and the status directory mirrors it. Lookup by ID is the one place that looks at the directory first: whether an issue counts as done is decided by whether it sits under `done/`. A file under `done/` whose frontmatter says it is active is the only mismatch that lookup resolves in favor of the frontmatter.
+
 **Architecture invariant:** code that walks the issues tree never descends into a directory-based issue. Files inside it are attachments, even when their names look like issue files.
 
 **Architecture invariant:** the commands `done`, `pending`, and `in-progress` look issues up with `find_active_issue`, so they never act on a done issue. `reopen` must find done issues, so it uses `find_issue` with done issues included. Field edits (`update`, `edit`) use `find_editable_issue`, which accepts both active and done issues.
 
 **Architecture invariant:** renga never builds a directory layout that its own `create` would reject. `canonical_status_dir` enforces this: when an area cannot serve as a directory name, the issue is placed without the area level.
 
-### `src/readme.rs`
-
-Generates `issues/README.md` from the parsed issues.
-
 **Architecture invariant:** `issues/README.md` is output only; renga never reads it back. Every command that writes issue files regenerates it.
 
 ### `src/commands/`
 
-One file per subcommand, each with a `run` function that `lib.rs` calls.
+One file per subcommand, each with a `run` function that `lib.rs` calls. Helpers that several handlers share, such as `now_rfc3339`, live in `mod.rs`.
 
 ### `tests/integration.rs`
 
@@ -111,7 +113,7 @@ Four concerns apply across modules: testability, error handling, backward compat
 **Tests use the real filesystem and the real binary; there are no mocks.**
 
 - **What runs for real.** `tests/integration.rs` runs the compiled `renga` binary with `assert_cmd` against a fresh temporary directory per test. Each command gets its working directory explicitly, so tests do not depend on the test runner's current directory.
-- **How the code is split.** Functions in `src/issue.rs` and `src/project.rs` have unit tests next to them; pure string functions such as frontmatter edits and slug generation are tested on strings, and the rest on temporary directories. Command handlers have no unit tests and are covered by the integration tests.
+- **How the code is split.** Functions in `src/domain/` and `src/store/` have unit tests next to them. The domain is tested on strings; store functions that touch files are tested on temporary directories. Command handlers have no unit tests and are covered by the integration tests.
 - **How rare states are produced.** Tests write the files they need with `fs::write` before running renga: broken frontmatter, a file in the wrong status directory, two files with the same ID. They do not try to reach these states through renga commands.
 
 ### Error handling
@@ -126,4 +128,4 @@ Renga keeps reading every format it has ever written. When a new format replaces
 
 ### Configuration
 
-`.renga.yml` is read once at startup into `Config` and reaches the handlers through `Context`. The only other reader is `project.rs`, which takes just `issues_dir` from it to locate the issues directory. The keys and their meanings are listed in [spec.md](spec.md).
+`.renga.yml` is read once at startup into `Config` and reaches the handlers through `Context`. The only other reader is `store/project.rs`, which takes just `issues_dir` from it to locate the issues directory. The keys and their meanings are listed in [spec.md](spec.md).

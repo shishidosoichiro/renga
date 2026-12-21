@@ -11,77 +11,21 @@
 mod cli;
 /// Command handler modules.
 mod commands;
-/// Configuration loading from `.renga.yml`.
-mod config;
-/// Issue file parsing and manipulation.
-mod issue;
-/// Project root discovery.
-mod project;
-/// `issues/README.md` generation.
-mod readme;
-
-use std::path::PathBuf;
+/// Issues and the rules about them, with no side effects.
+mod domain;
+/// Where issues live on disk, and reading and writing them.
+mod store;
 
 use anyhow::Result;
 use clap::{CommandFactory, Parser};
 
-/// Errors that renga defines for its own operations.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum FbimError {
-    /// No issue file found for the given ID.
-    #[error("issue {0} not found")]
-    IssueNotFound(String),
-    /// The issues directory could not be found.
-    #[error("issues directory not found (run 'renga init')")]
-    IssuesDirNotFound,
-}
-
-/// Runtime context shared across all command handlers.
-pub(crate) struct Context {
-    /// The project root directory (where `.renga.yml` or `issues/` was found).
-    pub(crate) project_root: PathBuf,
-    /// The issues directory.
-    pub(crate) issues_dir: PathBuf,
-    /// The project configuration.
-    pub(crate) config: config::Config,
-}
-
-impl Context {
-    /// Return an error if the issues directory does not exist.
-    pub(crate) fn check_issues_dir(&self) -> Result<()> {
-        if !self.issues_dir.exists() {
-            return Err(FbimError::IssuesDirNotFound.into());
-        }
-        Ok(())
-    }
-
-    /// Return the subdirectory for a given status name (e.g. `"open"`, `"done"`).
-    pub(crate) fn status_dir(&self, status: &str) -> PathBuf {
-        self.issues_dir.join(status)
-    }
-
-    /// Return the canonical directory for an issue with the given `area` and
-    /// `status`, honoring the project's `group_by` config.
-    ///
-    /// Warns when `area` cannot serve as a directory segment, since the issue
-    /// then lands at the flat `issues/<status>/` and silently loses its
-    /// grouping. See [`issue::canonical_status_dir`] for the placement rules.
-    pub(crate) fn canonical_dir(&self, area: &str, status: &str) -> PathBuf {
-        if let Err(e) = issue::validate_area_for_group_by(area, &self.config.group_by) {
-            eprintln!("warning: {e}");
-            eprintln!("warning: filing under {status}/ without the area grouping");
-        }
-        issue::canonical_status_dir(&self.issues_dir, &self.config.group_by, area, status)
-    }
-}
-
 /// Parse CLI arguments and dispatch to the appropriate command handler.
 pub fn run() -> Result<()> {
     let cli = cli::Cli::parse();
-    let (project_root, issues_dir) = project::find_project_root();
-    let config = config::Config::load(&project_root)?;
+    let (project_root, issues_dir) = store::project::find_project_root();
+    let config = store::config::Config::load(&project_root)?;
 
-    let ctx = Context {
+    let ctx = store::Context {
         project_root,
         issues_dir,
         config,

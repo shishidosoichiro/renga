@@ -5,8 +5,7 @@ use std::path::{Component, Path};
 use anyhow::Result;
 
 use crate::{
-    config::Config,
-    issue::{all_issues, Issue, Status},
+    domain::issue::Issue, domain::issue::Status, store::config::Config, store::find::all_issues,
 };
 
 fn generate_with_linker<F>(issues: &[Issue], config: &Config, link_for: F) -> String
@@ -160,7 +159,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
-    use crate::issue::{Priority, Status};
+    use crate::{domain::issue::Priority, domain::issue::Status};
 
     /// Generate the index with the links that `write_readme` writes.
     fn generate(issues: &[Issue], config: &Config) -> String {

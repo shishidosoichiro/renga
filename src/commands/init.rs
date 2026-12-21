@@ -4,7 +4,7 @@ use std::fs;
 
 use anyhow::Result;
 
-use crate::Context;
+use crate::store::Context;
 
 /// Run `renga init`: create the issues directory structure in the current project.
 pub fn run(ctx: &Context) -> Result<()> {

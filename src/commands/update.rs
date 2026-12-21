@@ -6,14 +6,14 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
 use crate::{
-    cli::UpdateArgs,
-    issue::{
-        convert_flat_to_dir, find_editable_issue, is_dir_based, issue_root, now_rfc3339,
-        relocate_issue, remove_frontmatter_field, replace_or_prepend_heading,
-        set_frontmatter_field, set_frontmatter_labels, set_status_and_times, split_frontmatter,
-        validate_area_for_group_by, validate_label, validate_label_chars, Issue,
-    },
-    readme, Context, FbimError,
+    cli::UpdateArgs, commands::now_rfc3339, domain::frontmatter::remove_frontmatter_field,
+    domain::frontmatter::set_frontmatter_field, domain::frontmatter::set_frontmatter_labels,
+    domain::frontmatter::set_status_and_times, domain::frontmatter::split_frontmatter,
+    domain::issue::replace_or_prepend_heading, domain::label::validate_label,
+    domain::label::validate_label_chars, store::find::find_editable_issue,
+    store::find::parse_issue, store::layout::is_dir_based, store::layout::issue_root,
+    store::layout::validate_area_for_group_by, store::readme, store::write::convert_flat_to_dir,
+    store::write::relocate_issue, store::Context, store::FbimError,
 };
 
 #[derive(Deserialize)]
@@ -72,7 +72,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
     }
 
     let mut content = std::fs::read_to_string(&path)?;
-    Issue::parse(&path, &content)?;
+    parse_issue(&path, &content)?;
 
     if let Some(priority) = &input.priority {
         content = set_frontmatter_field(&content, "priority", priority)?;
@@ -110,7 +110,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         for l in &input.remove_labels {
             validate_label_chars(l)?;
         }
-        let issue = Issue::parse(&path, &content)?;
+        let issue = parse_issue(&path, &content)?;
         let mut labels = issue.labels.clone();
         for l in &input.add_labels {
             if !labels.contains(l) {
@@ -149,7 +149,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
     // no-op write-in-place when the issue is already there, and also
     // self-heals a misplaced active issue found via find_editable_issue's
     // recoverable-mismatch path.
-    let issue = Issue::parse(&path, &content)?;
+    let issue = parse_issue(&path, &content)?;
     let dest_dir = ctx.canonical_dir(&issue.area, &issue.status.to_string());
     let dest = relocate_issue(&path, &content, &dest_dir)?;
     readme::write_readme(&ctx.issues_dir, &ctx.config)?;

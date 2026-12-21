@@ -27,8 +27,8 @@ labels: []
 
 ARCHITECTURE.md の Layers 節（#290）に従い、まず層ごとに分け、その中で上の役割ごとのサブモジュールに分ける。振る舞いは変えない（`refactor:`）。
 
-- domain: `Status`・`Priority`・`Issue` のモデル、ラベル（`validate_label`・`LabelFilter`）、`validate_area_for_group_by`、frontmatter の編集（`edit_frontmatter`・`set_*`・`remove_*`・`split_frontmatter`・`frontmatter_has_type`・`insert_type_field`）、状態遷移の規則（`set_status_and_times`・`set_status_for_transition`）、`replace_or_prepend_heading`
-- store: ファイル名の形式（`extract_id`・`is_issue_file_name`・`issue_file_id`・`id_prefix`・`make_slug`）、配置（`canonical_status_dir`・`status_dir_name`・`is_dir_based`・`issue_root`）、探索（`find_*`・`collect_issue_files`・`all_issues`・`explicit_frontmatter_status`・`ActiveIssuePath`・`StatusDirectoryMismatch`）、`next_id`、移動と変換（`relocate_issue`・`convert_flat_to_dir`）、`Issue::load`
+- domain: `Status`・`Priority`・`Issue` のモデル、ラベル（`validate_label`・`LabelFilter`）、frontmatter の編集（`edit_frontmatter`・`set_*`・`remove_*`・`split_frontmatter`・`frontmatter_has_type`・`insert_type_field`）、状態遷移の規則（`set_status_and_times`・`set_status_for_transition`）、`replace_or_prepend_heading`
+- store: ファイル名の形式（`extract_id`・`is_issue_file_name`・`issue_file_id`・`id_prefix`・`make_slug`）、配置（`canonical_status_dir`・`validate_area_for_group_by`・`status_dir_name`・`is_dir_based`・`issue_root`）、探索（`find_*`・`collect_issue_files`・`all_issues`・`explicit_frontmatter_status`・`ActiveIssuePath`・`StatusDirectoryMismatch`）、`next_id`、移動と変換（`relocate_issue`・`convert_flat_to_dir`）、`Issue::load`
 - `lib.rs` の `Context`・`FbimError` を store に移す。`Context` の `status_dir`・`canonical_dir`・`check_issues_dir` も同じ
 - domain の `Issue::parse` は、ID と、タイトルが無いときの代わりの名前を呼び出し側から受け取る。今はパスから読んでいる（`extract_id`・`title_or_stem`）。`path` は値として持ち続けてよい
 - 層の規則に反している次の箇所を直す
@@ -44,3 +44,5 @@ ARCHITECTURE.md の Layers 節（#290）に従い、まず層ごとに分け、�
 ## 前提
 
 #286（公開範囲を絞る）は済んでいる。モジュールはすべて非公開なので、関数の置き場所を変えても公開 API は変わらない。
+
+`validate_area_for_group_by` は、最初の案では domain に置いていた。area がステータスのディレクトリ名とぶつからないかを調べる配置の規則で、`make_slug` も呼ぶので、store に置いた。

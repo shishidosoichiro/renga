@@ -6,12 +6,11 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
 use crate::{
-    cli::CreateArgs,
-    issue::{
-        find_issue, make_slug, next_id, now_rfc3339, set_frontmatter_field, set_frontmatter_labels,
-        validate_area_for_group_by, validate_label, CREATED_AT, ISSUE_TYPE,
-    },
-    readme, Context,
+    cli::CreateArgs, commands::now_rfc3339, domain::frontmatter::set_frontmatter_field,
+    domain::frontmatter::set_frontmatter_labels, domain::frontmatter::CREATED_AT,
+    domain::frontmatter::ISSUE_TYPE, domain::label::validate_label, store::find::find_issue,
+    store::find::next_id, store::layout::make_slug, store::layout::validate_area_for_group_by,
+    store::readme, store::Context,
 };
 
 #[derive(Deserialize)]

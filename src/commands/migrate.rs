@@ -6,12 +6,12 @@ use anyhow::{Context as _, Result};
 use walkdir::WalkDir;
 
 use crate::{
-    issue::{
-        canonical_status_dir, collect_issue_files, convert_flat_to_dir, extract_id,
-        frontmatter_has_type, insert_type_field, is_dir_based, is_issue_file_name, issue_root,
-        relocate_issue, validate_area_for_group_by, Issue, ISSUE_TYPE,
-    },
-    readme, Context,
+    domain::frontmatter::frontmatter_has_type, domain::frontmatter::insert_type_field,
+    domain::frontmatter::ISSUE_TYPE, store::find::collect_issue_files, store::find::parse_issue,
+    store::layout::canonical_status_dir, store::layout::extract_id, store::layout::is_dir_based,
+    store::layout::is_issue_file_name, store::layout::issue_root,
+    store::layout::validate_area_for_group_by, store::readme, store::write::convert_flat_to_dir,
+    store::write::relocate_issue, store::Context,
 };
 
 /// Run the migrate command.
@@ -54,7 +54,7 @@ pub fn run(ctx: &Context) -> Result<()> {
     for path in &flat_files {
         let content =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let status_str = match Issue::parse(path, &content) {
+        let status_str = match parse_issue(path, &content) {
             Ok(issue) => issue.status.to_string(),
             Err(_) => "unknown".to_string(),
         };
@@ -118,7 +118,7 @@ pub fn run(ctx: &Context) -> Result<()> {
         for path in collect_issue_files(&ctx.issues_dir) {
             let content = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
-            let (area, status_str) = match Issue::parse(&path, &content) {
+            let (area, status_str) = match parse_issue(&path, &content) {
                 Ok(issue) => (issue.area, issue.status.to_string()),
                 Err(_) => (String::new(), "unknown".to_string()),
             };

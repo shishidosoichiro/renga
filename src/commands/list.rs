@@ -4,9 +4,8 @@ use anyhow::{Context as _, Result};
 use serde::Serialize;
 
 use crate::{
-    cli::ListArgs,
-    issue::{all_issues, LabelFilter, Priority, Status},
-    Context,
+    cli::ListArgs, domain::issue::Priority, domain::issue::Status, domain::label::LabelFilter,
+    store::find::all_issues, store::Context,
 };
 
 /// Run the list command.

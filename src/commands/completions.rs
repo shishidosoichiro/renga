@@ -6,9 +6,8 @@ use anyhow::Result;
 use clap::CommandFactory;
 
 use crate::{
-    cli::Cli,
-    issue::{all_issues, status_dir_name, Issue, Status},
-    Context,
+    cli::Cli, domain::issue::Issue, domain::issue::Status, store::find::all_issues,
+    store::layout::status_dir_name, store::Context,
 };
 
 // Thin wrapper scripts: all logic lives in `renga __complete`.

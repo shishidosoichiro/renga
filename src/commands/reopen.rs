@@ -5,12 +5,10 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result};
 
 use crate::{
-    cli::ReopenArgs,
-    issue::{
-        find_issue, issue_root, now_rfc3339, relocate_issue, set_status_for_transition, Issue,
-        Status,
-    },
-    readme, Context, FbimError,
+    cli::ReopenArgs, commands::now_rfc3339, domain::frontmatter::set_status_for_transition,
+    domain::issue::Status, store::find::find_issue, store::find::parse_issue,
+    store::layout::issue_root, store::readme, store::write::relocate_issue, store::Context,
+    store::FbimError,
 };
 
 /// Run the reopen command.
@@ -44,7 +42,7 @@ fn reopen_one(id: &str, ctx: &Context) -> Result<PathBuf> {
     // Tolerate unparseable frontmatter here (mirrors the pre-group_by
     // behavior): fall back to no area, which places the issue at the flat
     // `issues/open/` directory regardless of group_by.
-    let parsed = Issue::parse(&path, &content).ok();
+    let parsed = parse_issue(&path, &content).ok();
     let area = parsed.as_ref().map_or("", |issue| issue.area.as_str());
     let updated = set_status_for_transition(&content, &path, Status::Open, &now_rfc3339());
 

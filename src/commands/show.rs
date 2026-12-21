@@ -4,9 +4,8 @@ use anyhow::Result;
 use serde::Serialize;
 
 use crate::{
-    cli::ShowArgs,
-    issue::{find_issue, Issue, Priority, Status},
-    Context, FbimError,
+    cli::ShowArgs, domain::issue::Priority, domain::issue::Status, store::find::find_issue,
+    store::find::load_issue, store::Context, store::FbimError,
 };
 
 /// Run the show command.
@@ -17,7 +16,7 @@ pub fn run(args: ShowArgs, ctx: &Context) -> Result<()> {
         .ok_or_else(|| FbimError::IssueNotFound(args.id.clone()))?;
 
     if args.json {
-        let issue = Issue::load(&path)?;
+        let issue = load_issue(&path)?;
 
         #[derive(Serialize)]
         struct IssueJson<'a> {

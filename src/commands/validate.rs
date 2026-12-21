@@ -7,12 +7,12 @@ use std::{
 };
 
 use crate::{
-    cli::ValidateArgs,
-    issue::{
-        canonical_status_dir, collect_issue_files, id_prefix, is_dir_based, issue_file_id,
-        issue_root, relocate_issue, split_frontmatter, validate_area_for_group_by, Issue, Status,
-    },
-    readme, Context,
+    cli::ValidateArgs, domain::frontmatter::split_frontmatter, domain::issue::Issue,
+    domain::issue::Status, store::find::collect_issue_files, store::find::parse_issue,
+    store::layout::canonical_status_dir, store::layout::id_prefix, store::layout::is_dir_based,
+    store::layout::issue_file_id, store::layout::issue_root,
+    store::layout::validate_area_for_group_by, store::readme, store::write::relocate_issue,
+    store::Context,
 };
 
 /// A single validation finding.
@@ -76,7 +76,7 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
         let content =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let has_status = frontmatter_declares_status(&content);
-        match Issue::parse(path, &content) {
+        match parse_issue(path, &content) {
             Ok(issue) => {
                 issues.push((issue, has_status));
             }

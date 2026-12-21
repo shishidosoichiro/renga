@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 
-use crate::Context;
+use crate::store::Context;
 
 /// Run the info command.
 pub fn run(ctx: &Context) -> Result<()> {
