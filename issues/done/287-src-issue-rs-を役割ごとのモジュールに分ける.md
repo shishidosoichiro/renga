@@ -1,10 +1,11 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: []
+closed_at: 2026-12-21T11:12:50+09:00
 ---
 
 

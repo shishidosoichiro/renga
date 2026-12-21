@@ -38,6 +38,8 @@ Dependencies point downward: entry, commands, store, domain, from top to bottom.
 
 `Context` and `FbimError` belong to the store because they describe where the issues are and whether one was found.
 
+`tests/layers.rs` checks the domain and the store for code these rules forbid, such as file access in the domain or printing in either. The check reads the source as text, so it catches the usual spellings rather than every possible one.
+
 ## Code map
 
 Each layer has its own place in `src/`: `src/domain/`, `src/store/`, and `src/commands/` hold one layer each, `src/cli.rs` is the cli layer, and `src/main.rs` and `src/lib.rs` are the entry layer. A command runs through these calls:
