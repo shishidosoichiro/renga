@@ -138,8 +138,10 @@ fn markdown_path(path: &Path) -> String {
 }
 
 /// Regenerate and write `issues/README.md` to disk.
-pub fn write_readme(issues_dir: &Path, config: &Config) -> Result<()> {
-    let issues = all_issues(
+///
+/// Returns a warning for each issue file that could not be read.
+pub fn write_readme(issues_dir: &Path, config: &Config) -> Result<Vec<String>> {
+    let listing = all_issues(
         issues_dir,
         Some(&[Status::Open, Status::InProgress, Status::Pending]),
         None,
@@ -147,11 +149,11 @@ pub fn write_readme(issues_dir: &Path, config: &Config) -> Result<()> {
         None,
         None,
     )?;
-    let content = generate_with_linker(&issues, config, |issue| {
+    let content = generate_with_linker(&listing.issues, config, |issue| {
         issue_link_from_base(issue, issues_dir)
     });
     std::fs::write(issues_dir.join("README.md"), content + "\n")?;
-    Ok(())
+    Ok(listing.warnings)
 }
 
 #[cfg(test)]

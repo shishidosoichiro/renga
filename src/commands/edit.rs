@@ -2,10 +2,7 @@
 
 use anyhow::{Context as _, Result};
 
-use crate::{
-    cli::EditArgs, store::find::find_editable_issue, store::readme, store::Context,
-    store::FbimError,
-};
+use crate::{cli::EditArgs, store::find::find_editable_issue, store::Context, store::FbimError};
 
 /// Run the edit command.
 pub fn run(args: EditArgs, ctx: &Context) -> Result<()> {
@@ -14,7 +11,7 @@ pub fn run(args: EditArgs, ctx: &Context) -> Result<()> {
     let active = find_editable_issue(&ctx.issues_dir, &args.id)?
         .ok_or_else(|| FbimError::IssueNotFound(args.id.clone()))?;
     if let Some(warning) = &active.warning {
-        warning.warn();
+        super::print_warnings(warning.messages());
     }
     let path = active.path;
 
@@ -27,6 +24,6 @@ pub fn run(args: EditArgs, ctx: &Context) -> Result<()> {
         .status()
         .with_context(|| format!("failed to launch editor: {editor}"))?;
 
-    readme::write_readme(&ctx.issues_dir, &ctx.config)?;
+    super::write_readme(ctx)?;
     Ok(())
 }

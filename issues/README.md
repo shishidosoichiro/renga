@@ -56,6 +56,7 @@ Closed issues are moved to `done/`.
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
 | [301](open/301-コマンドが直接行っているファイル操作を-store-に寄せる.md) | open | medium | コマンドが直接行っているファイル操作を store に寄せる |
 | [304](open/304-他のモジュールが使う関数のうち-doc-コメントが無いものが.md) | open | low | 他のモジュールが使う関数のうち、doc コメントが無いものがある |
+| [305](open/305-all-issues-は失敗しないのに-result-を返している.md) | open | low | all_issues は失敗しないのに Result を返している |
 
 ---
 

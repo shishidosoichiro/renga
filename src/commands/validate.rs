@@ -11,8 +11,7 @@ use crate::{
     domain::issue::Status, store::find::collect_issue_files, store::find::parse_issue,
     store::layout::canonical_status_dir, store::layout::id_prefix, store::layout::is_dir_based,
     store::layout::issue_file_id, store::layout::issue_root,
-    store::layout::validate_area_for_group_by, store::readme, store::write::relocate_issue,
-    store::Context,
+    store::layout::validate_area_for_group_by, store::write::relocate_issue, store::Context,
 };
 
 /// A single validation finding.
@@ -267,7 +266,7 @@ fn correct_status_directory(issue: &Issue, dest_dir: &Path, ctx: &Context) -> Re
 pub fn run(args: ValidateArgs, ctx: &Context) -> Result<()> {
     let result = validate_inner(ctx, &args.ids, args.auto_correct)?;
     if args.auto_correct && !result.corrections.is_empty() {
-        readme::write_readme(&ctx.issues_dir, &ctx.config)?;
+        super::write_readme(ctx)?;
     }
 
     let errors: Vec<_> = result.findings.iter().filter(|f| f.is_error).collect();

@@ -5,10 +5,9 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result};
 
 use crate::{
-    cli::ReopenArgs, commands::now_rfc3339, domain::frontmatter::set_status_for_transition,
+    cli::ReopenArgs, commands::now_rfc3339, commands::set_status_for_transition,
     domain::issue::Status, store::find::find_issue, store::find::parse_issue,
-    store::layout::issue_root, store::readme, store::write::relocate_issue, store::Context,
-    store::FbimError,
+    store::layout::issue_root, store::write::relocate_issue, store::Context, store::FbimError,
 };
 
 /// Run the reopen command.
@@ -26,7 +25,7 @@ pub fn run(args: ReopenArgs, ctx: &Context) -> Result<()> {
         }
     }
 
-    readme::write_readme(&ctx.issues_dir, &ctx.config)?;
+    super::write_readme(ctx)?;
 
     if had_error {
         std::process::exit(1);
@@ -46,7 +45,7 @@ fn reopen_one(id: &str, ctx: &Context) -> Result<PathBuf> {
     let area = parsed.as_ref().map_or("", |issue| issue.area.as_str());
     let updated = set_status_for_transition(&content, &path, Status::Open, &now_rfc3339());
 
-    let open_dir = ctx.canonical_dir(area, "open");
+    let open_dir = super::canonical_dir(ctx, area, "open");
     let src_root = issue_root(&path);
     let entry_name = src_root
         .file_name()

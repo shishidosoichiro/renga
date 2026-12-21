@@ -1,7 +1,7 @@
 //! Reading and editing frontmatter. Every function takes the text of an
 //! issue file; the edits return the edited text.
 
-use std::{path::Path, str::FromStr};
+use std::str::FromStr;
 
 use anyhow::{Context as _, Result};
 
@@ -124,31 +124,6 @@ fn has_value(m: &yaml_edit::Mapping, field: &str) -> bool {
     })
 }
 
-/// Set `status` for a status transition (`done`, `pending`, `in-progress`,
-/// `reopen`), and record when it happened (see [`set_status_and_times`]).
-///
-/// These commands must keep working on an issue whose frontmatter cannot be
-/// edited as YAML (issue #232): the file is still moved to its new status
-/// directory. In that case the content is returned unchanged with a warning,
-/// since rewriting invalid YAML line by line would only leave it invalid.
-pub(crate) fn set_status_for_transition(
-    content: &str,
-    path: &Path,
-    status: Status,
-    now: &str,
-) -> String {
-    match set_status_and_times(content, status, now) {
-        Ok(updated) => updated,
-        Err(e) => {
-            eprintln!(
-                "warning: {}: {e:#}; moving the file without updating its frontmatter",
-                path.display()
-            );
-            content.to_string()
-        }
-    }
-}
-
 /// Set the `labels` field to a one-line flow sequence such as
 /// `[bug, 'a: b']`, quoting each label only when YAML needs it.
 ///
@@ -207,6 +182,7 @@ pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
 mod tests {
     use super::*;
     use crate::domain::issue::Issue;
+    use std::path::Path;
 
     #[test]
     fn set_frontmatter_field_updates_status() {
@@ -540,13 +516,6 @@ mod tests {
                 "{status}"
             );
         }
-    }
-
-    #[test]
-    fn transition_on_invalid_yaml_leaves_content_unchanged() {
-        let content = "---\nstatus: [open\n---\n\n# T\n";
-        let updated = set_status_for_transition(content, Path::new("1-t.md"), Status::Done, T1);
-        assert_eq!(updated, content);
     }
 
     #[test]

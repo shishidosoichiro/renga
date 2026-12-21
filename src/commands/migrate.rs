@@ -10,7 +10,7 @@ use crate::{
     domain::frontmatter::ISSUE_TYPE, store::find::collect_issue_files, store::find::parse_issue,
     store::layout::canonical_status_dir, store::layout::extract_id, store::layout::is_dir_based,
     store::layout::is_issue_file_name, store::layout::issue_root,
-    store::layout::validate_area_for_group_by, store::readme, store::write::convert_flat_to_dir,
+    store::layout::validate_area_for_group_by, store::write::convert_flat_to_dir,
     store::write::relocate_issue, store::Context,
 };
 
@@ -176,7 +176,7 @@ pub fn run(ctx: &Context) -> Result<()> {
         return Ok(());
     }
 
-    readme::write_readme(&ctx.issues_dir, &ctx.config)?;
+    super::write_readme(ctx)?;
     if relocated {
         println!("Migrated {} issue(s).", moved.len());
     }

@@ -12,7 +12,7 @@ use crate::{
     domain::issue::replace_or_prepend_heading, domain::label::validate_label,
     domain::label::validate_label_chars, store::find::find_editable_issue,
     store::find::parse_issue, store::layout::is_dir_based, store::layout::issue_root,
-    store::layout::validate_area_for_group_by, store::readme, store::write::convert_flat_to_dir,
+    store::layout::validate_area_for_group_by, store::write::convert_flat_to_dir,
     store::write::relocate_issue, store::Context, store::FbimError,
 };
 
@@ -58,7 +58,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
     let active = find_editable_issue(&ctx.issues_dir, &input.id)?
         .ok_or_else(|| FbimError::IssueNotFound(input.id.clone()))?;
     if let Some(warning) = &active.warning {
-        warning.warn();
+        super::print_warnings(warning.messages());
     }
     let path = active.path;
 
@@ -150,9 +150,9 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
     // self-heals a misplaced active issue found via find_editable_issue's
     // recoverable-mismatch path.
     let issue = parse_issue(&path, &content)?;
-    let dest_dir = ctx.canonical_dir(&issue.area, &issue.status.to_string());
+    let dest_dir = super::canonical_dir(ctx, &issue.area, &issue.status.to_string());
     let dest = relocate_issue(&path, &content, &dest_dir)?;
-    readme::write_readme(&ctx.issues_dir, &ctx.config)?;
+    super::write_readme(ctx)?;
     println!("{}", dest.display());
 
     Ok(())
@@ -255,7 +255,7 @@ fn ensure_no_other_fields_with_dir(input: &UpdateInput) -> Result<()> {
 
 fn convert_to_dir(path: &Path, ctx: &Context) -> Result<()> {
     let readme = convert_flat_to_dir(path)?;
-    readme::write_readme(&ctx.issues_dir, &ctx.config)?;
+    super::write_readme(ctx)?;
     println!("{}", readme.display());
     Ok(())
 }
@@ -288,7 +288,7 @@ fn convert_to_file(path: &Path, ctx: &Context) -> Result<()> {
         .with_context(|| format!("failed to move {} to {}", path.display(), dest.display()))?;
     std::fs::remove_dir(issue_dir)
         .with_context(|| format!("failed to remove {}", issue_dir.display()))?;
-    readme::write_readme(&ctx.issues_dir, &ctx.config)?;
+    super::write_readme(ctx)?;
     println!("{}", dest.display());
     Ok(())
 }

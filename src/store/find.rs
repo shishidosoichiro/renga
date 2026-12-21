@@ -34,6 +34,22 @@ pub struct StatusDirectoryMismatch {
     pub frontmatter_status: Status,
 }
 
+impl StatusDirectoryMismatch {
+    /// The warning to show: what is wrong, then how to fix it.
+    pub fn messages(&self) -> [String; 2] {
+        [
+            format!(
+                "issue {} is stored in {}/ but frontmatter status is {}",
+                self.id, self.actual_dir, self.frontmatter_status
+            ),
+            format!(
+                "run `renga validate {} --auto-correct` to fix the directory layout",
+                self.id
+            ),
+        ]
+    }
+}
+
 /// Parse an issue from the content of the file at `path`, reading its ID and
 /// fallback title from the file name.
 pub(crate) fn parse_issue(path: &Path, content: &str) -> Result<Issue> {
@@ -45,20 +61,6 @@ pub(crate) fn load_issue(path: &Path) -> Result<Issue> {
     let content =
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     parse_issue(path, &content)
-}
-
-impl StatusDirectoryMismatch {
-    /// Print an actionable warning to stderr.
-    pub fn warn(&self) {
-        eprintln!(
-            "warning: issue {} is stored in {}/ but frontmatter status is {}",
-            self.id, self.actual_dir, self.frontmatter_status
-        );
-        eprintln!(
-            "warning: run `renga validate {} --auto-correct` to fix the directory layout",
-            self.id
-        );
-    }
 }
 
 /// Search `issues_dir` recursively for an issue by ID.
@@ -256,6 +258,16 @@ pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// What [`all_issues`] found.
+pub(crate) struct Listing {
+    /// The issues that passed the filters, in ID order.
+    pub(crate) issues: Vec<Issue>,
+    /// One message for each issue file that could not be read. Such a file
+    /// gets an unknown status; its warning is kept even when the filters
+    /// drop it from `issues`.
+    pub(crate) warnings: Vec<String>,
+}
+
 /// Collect issues from `issues_dir` recursively, applying optional filters.
 ///
 /// `status_filter`:
@@ -271,12 +283,13 @@ pub fn all_issues(
     label_filter: Option<&str>,
     milestone_filter: Option<&str>,
     assignee_filter: Option<&str>,
-) -> Result<Vec<Issue>> {
+) -> Result<Listing> {
     let mut files = collect_issue_files(issues_dir);
 
     files.sort_by_key(|p| extract_id(p).parse::<u64>().unwrap_or(0));
 
     let mut results = Vec::new();
+    let mut warnings = Vec::new();
     for path in files {
         // A file that cannot be read still exists, so keep going rather than
         // aborting the whole listing: it falls through to the unknown-status
@@ -286,7 +299,7 @@ pub fn all_issues(
         let content = match std::fs::read_to_string(&path) {
             Ok(content) => content,
             Err(e) => {
-                eprintln!("warning: cannot read {}: {e}", path.display());
+                warnings.push(format!("cannot read {}: {e}", path.display()));
                 String::new()
             }
         };
@@ -343,7 +356,10 @@ pub fn all_issues(
         results.push(issue);
     }
 
-    Ok(results)
+    Ok(Listing {
+        issues: results,
+        warnings,
+    })
 }
 
 /// Generate the next issue ID by scanning existing files.
@@ -503,11 +519,13 @@ mod tests {
         // listing must survive it rather than aborting or dropping the issue.
         std::fs::create_dir_all(dir.path().join("2-broken").join("README.md")).unwrap();
 
-        let issues = all_issues(dir.path(), None, None, None, None, None).unwrap();
+        let listing = all_issues(dir.path(), None, None, None, None, None).unwrap();
 
-        let ids: Vec<&str> = issues.iter().map(|i| i.id.as_str()).collect();
+        let ids: Vec<&str> = listing.issues.iter().map(|i| i.id.as_str()).collect();
         assert_eq!(ids, vec!["1", "2"]);
-        assert_eq!(issues[1].status, Status::Unknown);
+        assert_eq!(listing.issues[1].status, Status::Unknown);
+        assert_eq!(listing.warnings.len(), 1);
+        assert!(listing.warnings[0].starts_with("cannot read "));
     }
 
     #[test]
@@ -643,7 +661,9 @@ mod tests {
             "---\nnot valid yaml: [\n---\n\n# My Title\n",
         )
         .unwrap();
-        let issues = all_issues(dir.path(), None, None, None, None, None).unwrap();
+        let issues = all_issues(dir.path(), None, None, None, None, None)
+            .unwrap()
+            .issues;
         let issue = issues.iter().find(|i| i.id == "5").unwrap();
         assert_eq!(issue.status, Status::Unknown);
         assert_eq!(issue.title, "My Title");
@@ -657,7 +677,9 @@ mod tests {
             "---\nnot valid yaml: [\n---\n\nno h1 here\n",
         )
         .unwrap();
-        let issues = all_issues(dir.path(), None, None, None, None, None).unwrap();
+        let issues = all_issues(dir.path(), None, None, None, None, None)
+            .unwrap()
+            .issues;
         let issue = issues.iter().find(|i| i.id == "6").unwrap();
         assert_eq!(issue.title, "6-no-title");
     }
@@ -701,7 +723,9 @@ mod tests {
             "---\nstatus: open\nlabels: [bug-report]\n---\n\n# B\n",
         )
         .unwrap();
-        let issues = all_issues(dir.path(), None, None, Some("bug"), None, None).unwrap();
+        let issues = all_issues(dir.path(), None, None, Some("bug"), None, None)
+            .unwrap()
+            .issues;
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].id, "1");
     }

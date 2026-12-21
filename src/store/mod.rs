@@ -53,14 +53,20 @@ impl Context {
     /// Return the canonical directory for an issue with the given `area` and
     /// `status`, honoring the project's `group_by` config.
     ///
-    /// Warns when `area` cannot serve as a directory segment, since the issue
-    /// then lands at the flat `issues/<status>/` and silently loses its
-    /// grouping. See [`layout::canonical_status_dir`] for the placement rules.
-    pub(crate) fn canonical_dir(&self, area: &str, status: &str) -> PathBuf {
-        if let Err(e) = layout::validate_area_for_group_by(area, &self.config.group_by) {
-            eprintln!("warning: {e}");
-            eprintln!("warning: filing under {status}/ without the area grouping");
-        }
-        layout::canonical_status_dir(&self.issues_dir, &self.config.group_by, area, status)
+    /// Also returns warnings when `area` cannot serve as a directory segment,
+    /// since the issue then lands at the flat `issues/<status>/` and would
+    /// otherwise lose its grouping without a word. See
+    /// [`layout::canonical_status_dir`] for the placement rules.
+    pub(crate) fn canonical_dir(&self, area: &str, status: &str) -> (PathBuf, Vec<String>) {
+        let warnings = match layout::validate_area_for_group_by(area, &self.config.group_by) {
+            Ok(()) => Vec::new(),
+            Err(e) => vec![
+                e.to_string(),
+                format!("filing under {status}/ without the area grouping"),
+            ],
+        };
+        let dir =
+            layout::canonical_status_dir(&self.issues_dir, &self.config.group_by, area, status);
+        (dir, warnings)
     }
 }

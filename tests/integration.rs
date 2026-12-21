@@ -533,8 +533,12 @@ fn done_operates_on_misplaced_active_issue_with_warning() {
         .args(["done", "1"])
         .assert()
         .success()
-        .stderr(predicate::str::contains("stored in done/"))
-        .stderr(predicate::str::contains("renga validate 1 --auto-correct"));
+        .stderr(predicate::str::contains(
+            "warning: issue 1 is stored in done/ but frontmatter status is open",
+        ))
+        .stderr(predicate::str::contains(
+            "warning: run `renga validate 1 --auto-correct` to fix the directory layout",
+        ));
 
     let content = fs::read_to_string(dir.path().join("issues/done/1-misplaced.md")).unwrap();
     assert!(content.contains("status: done"));
@@ -2874,7 +2878,13 @@ fn done_does_not_create_a_reserved_name_area_directory() {
     )
     .unwrap();
 
-    renga(&dir).args(["done", "1"]).assert().success();
+    renga(&dir)
+        .args(["done", "1"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "warning: filing under done/ without the area grouping",
+        ));
 
     assert!(dir.path().join("issues/done/1-task.md").exists());
     assert!(!dir.path().join("issues/done/done/1-task.md").exists());

@@ -10,7 +10,7 @@ use crate::{
     domain::frontmatter::set_frontmatter_labels, domain::frontmatter::CREATED_AT,
     domain::frontmatter::ISSUE_TYPE, domain::label::validate_label, store::find::find_issue,
     store::find::next_id, store::layout::make_slug, store::layout::validate_area_for_group_by,
-    store::readme, store::Context,
+    store::Context,
 };
 
 #[derive(Deserialize)]
@@ -72,7 +72,7 @@ pub fn run(args: CreateArgs, ctx: &Context) -> Result<()> {
         }
         None => next_id(&ctx.issues_dir)?,
     };
-    let open_dir = ctx.canonical_dir(&input.area, "open");
+    let open_dir = super::canonical_dir(ctx, &input.area, "open");
     std::fs::create_dir_all(&open_dir)?;
     let path = if use_dir {
         let dir = open_dir.join(format!("{id}-{slug}"));
@@ -113,7 +113,7 @@ pub fn run(args: CreateArgs, ctx: &Context) -> Result<()> {
             .with_context(|| format!("failed to create {}", path.display()))?,
         content.as_bytes(),
     )?;
-    readme::write_readme(&ctx.issues_dir, &ctx.config)?;
+    super::write_readme(ctx)?;
     println!("{}", path.display());
 
     Ok(())

@@ -25,17 +25,20 @@ pub fn run(args: ListArgs, ctx: &Context) -> Result<()> {
     };
 
     let label_filter = LabelFilter::new(args.label, args.not_label);
-    let issues: Vec<_> = all_issues(
+    let listing = all_issues(
         &ctx.issues_dir,
         Some(&status_filter),
         args.area.as_deref(),
         None,
         args.milestone.as_deref(),
         args.assignee.as_deref(),
-    )?
-    .into_iter()
-    .filter(|i| label_filter.matches(&i.labels))
-    .collect();
+    )?;
+    super::print_warnings(listing.warnings);
+    let issues: Vec<_> = listing
+        .issues
+        .into_iter()
+        .filter(|i| label_filter.matches(&i.labels))
+        .collect();
 
     if args.count {
         println!("{}", issues.len());
