@@ -2,6 +2,7 @@
 
 use anyhow::{Context as _, Result};
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
@@ -21,7 +22,7 @@ pub struct Finding {
     /// Relative path to the issue file, for display.
     pub path: String,
     /// Human-readable description of the problem.
-    pub message: &'static str,
+    pub message: Cow<'static, str>,
     /// Whether this finding is an error (true) or a warning (false).
     pub is_error: bool,
 }
@@ -40,6 +41,8 @@ struct ValidateResult {
 /// `auto_correct` is set.
 ///
 /// Checks for:
+/// - Directories and issue files that cannot be read (with the cause; the
+///   rest is still checked)
 /// - Unparseable frontmatter (YAML parse failure)
 /// - Invalid `status` value (parsed as `Status::Unknown`)
 /// - Status directory mismatch
@@ -68,7 +71,7 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
         .iter()
         .map(|entry| Finding {
             path: rel_path(&entry.path, &ctx.issues_dir),
-            message: "cannot be read",
+            message: format!("cannot be read: {}", entry.error).into(),
             is_error: true,
         })
         .collect();
@@ -84,8 +87,17 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
             id_map.entry(id).or_default().push(rel.clone());
         }
 
-        let content =
-            read_issue_file(path).with_context(|| format!("reading {}", path.display()))?;
+        let content = match read_issue_file(path) {
+            Ok(content) => content,
+            Err(e) => {
+                findings.push(Finding {
+                    path: rel,
+                    message: format!("cannot be read: {e:#}").into(),
+                    is_error: true,
+                });
+                continue;
+            }
+        };
         match parse_issue(path, &content) {
             Ok(issue) => {
                 // `parse_issue` has just read the same frontmatter, so this
@@ -96,7 +108,7 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
             Err(_) => {
                 findings.push(Finding {
                     path: rel,
-                    message: "unparseable frontmatter",
+                    message: "unparseable frontmatter".into(),
                     is_error: true,
                 });
             }
@@ -108,7 +120,7 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
             if !found_ids.contains(id) {
                 findings.push(Finding {
                     path: format!("id:{id}"),
-                    message: "issue not found",
+                    message: "issue not found".into(),
                     is_error: true,
                 });
             }
@@ -121,20 +133,20 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
         if issue.status == Status::Unknown {
             findings.push(Finding {
                 path: rel.clone(),
-                message: "invalid status value",
+                message: "invalid status value".into(),
                 is_error: true,
             });
         } else if !has_status {
             findings.push(Finding {
                 path: rel.clone(),
-                message: "missing status",
+                message: "missing status".into(),
                 is_error: true,
             });
         } else if let Some(status_str) = writable_status_dir(issue.status) {
             if validate_area_for_group_by(&issue.area, &ctx.config.group_by).is_err() {
                 findings.push(Finding {
                     path: rel.clone(),
-                    message: "area collides with a reserved status directory name",
+                    message: "area collides with a reserved status directory name".into(),
                     is_error: true,
                 });
             } else {
@@ -151,14 +163,14 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
                             Ok(correction) => corrections.push(correction),
                             Err(_) => findings.push(Finding {
                                 path: rel.clone(),
-                                message: "status directory mismatch (auto-correct failed)",
+                                message: "status directory mismatch (auto-correct failed)".into(),
                                 is_error: true,
                             }),
                         }
                     } else {
                         findings.push(Finding {
                             path: rel.clone(),
-                            message: "status directory mismatch",
+                            message: "status directory mismatch".into(),
                             is_error: true,
                         });
                     }
@@ -169,7 +181,7 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
         if issue.schema_version.is_none() {
             findings.push(Finding {
                 path: rel,
-                message: "missing schema_version (file predates the field)",
+                message: "missing schema_version (file predates the field)".into(),
                 is_error: false,
             });
         }
@@ -180,7 +192,7 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
             for p in paths {
                 findings.push(Finding {
                     path: p.clone(),
-                    message: "duplicate ID",
+                    message: "duplicate ID".into(),
                     is_error: true,
                 });
             }

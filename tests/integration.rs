@@ -1555,15 +1555,16 @@ fn create_with_custom_id_fails_when_a_directory_cannot_be_read() {
     assert!(!dir.path().join("issues/open/5-b.md").exists());
 }
 
-/// Make `dir` unreadable, run `f`, and make `dir` readable again so that the
-/// temporary directory can be removed. Tests that use it must run as a user
-/// other than root, who could read the directory anyway.
+/// Make `path` (a directory or a file) unreadable, run `f`, and restore its
+/// permissions so that the temporary directory can be removed. Tests that use
+/// it must run as a user other than root, who could read it anyway.
 #[cfg(unix)]
-fn with_unreadable_dir<T>(dir: &std::path::Path, f: impl FnOnce() -> T) -> T {
+fn with_unreadable<T>(path: &std::path::Path, f: impl FnOnce() -> T) -> T {
     use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o000)).unwrap();
+    let original = fs::metadata(path).unwrap().permissions();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
     let result = f();
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(path, original).unwrap();
     result
 }
 
@@ -1582,7 +1583,7 @@ fn dir_based_done_issue_5(dir: &TempDir) -> std::path::PathBuf {
 fn create_with_custom_id_fails_when_a_directory_based_issue_cannot_be_read() {
     let dir = setup();
     let issue = dir_based_done_issue_5(&dir);
-    let assert = with_unreadable_dir(&issue, || {
+    let assert = with_unreadable(&issue, || {
         renga(&dir).args(["create", "X", "--id", "5"]).assert()
     });
     assert
@@ -1600,11 +1601,55 @@ fn validate_reports_a_directory_that_cannot_be_read() {
     // Also when other IDs are selected: whether one of them is inside is
     // unknown.
     for args in [&["validate"][..], &["validate", "1"]] {
-        let assert = with_unreadable_dir(&issue, || renga(&dir).args(args).assert());
+        let assert = with_unreadable(&issue, || renga(&dir).args(args).assert());
         assert
             .failure()
-            .stdout(predicate::str::contains("done/5-b: cannot be read"));
+            .stdout(predicate::str::contains("done/5-b: cannot be read: "))
+            .stdout(predicate::str::contains("Permission denied"));
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn validate_reports_an_unreadable_issue_file_and_keeps_checking() {
+    let dir = setup();
+    let unreadable = dir.path().join("issues/open/1-a.md");
+    fs::write(&unreadable, "---\nstatus: open\n---\n\n# A\n").unwrap();
+    // Checked after the unreadable file: a done issue filed under open/.
+    fs::write(
+        dir.path().join("issues/open/2-b.md"),
+        "---\nstatus: done\n---\n\n# B\n",
+    )
+    .unwrap();
+    let assert = with_unreadable(&unreadable, || renga(&dir).args(["validate"]).assert());
+    assert
+        .failure()
+        .stdout(predicate::str::contains("open/1-a.md: cannot be read: "))
+        .stdout(predicate::str::contains("Permission denied"))
+        .stdout(predicate::str::contains(
+            "open/2-b.md: status directory mismatch",
+        ));
+}
+
+#[cfg(unix)]
+#[test]
+fn validate_counts_an_unreadable_issue_file_for_its_id() {
+    let dir = setup();
+    let unreadable = dir.path().join("issues/open/1-a.md");
+    fs::write(&unreadable, "---\nstatus: open\n---\n\n# A\n").unwrap();
+    fs::write(
+        dir.path().join("issues/done/1-b.md"),
+        "---\nstatus: done\n---\n\n# B\n",
+    )
+    .unwrap();
+    // Selecting the ID still reports the unreadable file, and it still
+    // takes its ID.
+    let assert = with_unreadable(&unreadable, || renga(&dir).args(["validate", "1"]).assert());
+    assert
+        .failure()
+        .stdout(predicate::str::contains("open/1-a.md: cannot be read: "))
+        .stdout(predicate::str::contains("open/1-a.md: duplicate ID"))
+        .stdout(predicate::str::contains("done/1-b.md: duplicate ID"));
 }
 
 #[cfg(unix)]
@@ -1615,7 +1660,7 @@ fn migrate_and_list_warn_about_a_directory_that_cannot_be_read() {
     fs::create_dir_all(&hidden).unwrap();
     fs::write(hidden.join("5-a.md"), "---\nstatus: done\n---\n\n# A\n").unwrap();
     for args in [&["migrate"][..], &["list"]] {
-        let assert = with_unreadable_dir(&hidden, || renga(&dir).args(args).assert());
+        let assert = with_unreadable(&hidden, || renga(&dir).args(args).assert());
         assert
             .success()
             .stderr(predicate::str::contains("warning:"))

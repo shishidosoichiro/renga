@@ -196,10 +196,10 @@ duplicate files for the selected IDs. `--auto-correct` fixes status directory
 mismatches by moving files to the directory declared by frontmatter status.
 An issue whose frontmatter has no `status` value (the key is absent or
 its value is empty) is reported as `missing status` and is not moved.
-A directory under `issues/` that cannot be read is reported as an error,
-since the issues inside it go unchecked. The commands that list issues
-(`list`, and every command that regenerates `issues/README.md`) and
-`migrate` warn about it instead.
+A directory or issue file under `issues/` that cannot be read (for example,
+without permission, or not UTF-8) leaves issues unchecked, so validate reports it as an error with its cause and goes on
+with the rest. The commands that list issues (`list`, and every command
+that regenerates `issues/README.md`) and `migrate` warn about it instead.
 
 If an issue file is stored under `done/` but its frontmatter status is active
 (`open`, `pending`, or `in-progress`), active-issue commands may still operate

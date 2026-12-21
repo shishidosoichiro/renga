@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: low
 area: core
-labels: [bug, found_at:0.19.0]
+labels: [bug, found_at:0.19.0, fixed_at:0.20.0]
 created_at: 2026-12-21T23:41:23+09:00
+closed_at: 2026-12-22T07:01:19+09:00
 ---
 
 # validate が読めない issue ファイルで検査全体を止める
