@@ -1,6 +1,30 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.20.0] - 2026-12-22
+
+### 🐛 Bug Fixes
+
+- [`475a6aa`] Keep in-progress issues in the issues/README.md index
+- [`a9accba`] [`fd530c5`] Report a missing status in validate only when the frontmatter has no top-level status value
+  - validate reads the frontmatter as YAML, so `status : done` and `"status": done` count, and a `status:` nested under another key does not. An empty `status:` is reported as `missing status`, also under open/, and `--auto-correct` no longer moves such an issue from done/ to open/.
+- [`6275f9d`] [`8ad09e4`] Refuse to act on an issue ID that more than one file uses
+  - `done`, `pending`, `in-progress`, `reopen`, `update`, `edit`, and `show` used to act on whichever file came first by name; `done` could overwrite a done copy with the open one. They now fail and name the files.
+- [`fbe07f2`] Report unreadable directories under issues/ instead of skipping the issues inside
+- [`b5789a9`] Report an unreadable issue file in validate and keep checking the rest
+
+### 🚜 Refactor
+
+- [`7bf9211`] [**breaking**] Stop exposing renga's internals as a library API
+  - The renga library now exposes only renga::run(). The modules cli, commands, config, issue, project and readme, and the Context and FbimError types, are no longer public. Tools that read issues should run `renga list --json` or `renga show --json` instead.
+- [`8660482`] Split the issue module into domain and store layers
+- [`df08fad`] Print warnings only from command handlers
+- [`4b4371a`] Share one implementation among done, pending, in-progress, and reopen
+- [`b818747`] Let commands touch the filesystem only through the store
+- [`120c8ed`] Stop wrapping the issue listing in a Result that is never an error
+- [`e16e51a`] Read YAML with the maintained serde-saphyr instead of the deprecated serde_yaml
+  - Existing issues and `.renga.yml` read the same. YAML errors now give a line and column instead of a key path. A tagged scalar such as `!!int` on a string field, and input beyond the parser's limits (nesting deeper than 64 levels, runaway alias expansion), are now errors.
+- [`c484627`] Drop the first-match issue lookup in favor of find_issue_files
 ## [0.19.0] - 2026-12-18
 
 ### 🚀 Features
