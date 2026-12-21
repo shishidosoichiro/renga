@@ -125,15 +125,22 @@ pub(crate) fn extract_id(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// Whether `name` is the name of a flat issue file: `<ID>-<anything>.md`,
+/// with the ID in ASCII digits (see [`issue_file_id`]).
 pub(crate) fn is_issue_file_name(name: &str) -> bool {
     issue_file_id(name).is_some()
 }
 
+/// The ID in the file name `name` (`42` for `42-fix-bug.md`), or `None`
+/// when `name` is not the name of a flat issue file. Leading zeros are kept
+/// (`0042` for `0042-fix-bug.md`).
 pub(crate) fn issue_file_id(name: &str) -> Option<&str> {
     let stem = name.strip_suffix(".md")?;
     id_prefix(stem)
 }
 
+/// The digits before the first `-` in `s` (`42` for `42-fix-bug`), or `None`
+/// when `s` has no `-` or what precedes it is empty or not all ASCII digits.
 pub(crate) fn id_prefix(s: &str) -> Option<&str> {
     let (id, _) = s.split_once('-')?;
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {

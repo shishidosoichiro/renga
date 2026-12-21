@@ -167,6 +167,15 @@ pub(crate) fn insert_type_field(content: &str) -> Result<String> {
     edit_frontmatter(content, |m| m.insert_at_index(0, "type", ISSUE_TYPE))
 }
 
+/// Split `content` into its frontmatter and its body.
+///
+/// The frontmatter starts after a `---` line at the very start of `content`
+/// and ends at the next `---` line; the body is what follows. When no full
+/// `---` line follows, the frontmatter ends at the first `\n---` and the
+/// body is empty, which covers a closing `---` with no newline after it.
+/// `None` when `content` does not start with `---\n` or nothing closes the
+/// frontmatter. The closing `---` must follow a newline, so an empty
+/// frontmatter (`---\n---\n`) also gives `None`.
 pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
     let rest = content.strip_prefix("---\n")?;
     if let Some(pos) = rest.find("\n---\n") {
