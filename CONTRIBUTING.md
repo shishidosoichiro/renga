@@ -44,7 +44,7 @@ The tools enforce the mechanical rules. Clippy rejects `unwrap()` and `expect()`
 Renga-specific decisions:
 
 - User-facing errors go to stderr with an `error:` prefix, and the process exits with code 1.
-- Domain errors use `thiserror`; application errors use `anyhow`.
+- Errors that renga defines itself (`FbimError`) use `thiserror`; all other errors use `anyhow`.
 - Tests that touch the filesystem use a real directory from `tempfile::TempDir`, not mocks. Integration tests live in `tests/` and run the `renga` binary.
 
 ## Commit messages

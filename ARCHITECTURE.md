@@ -16,9 +16,31 @@ Other documents:
 - How to install and use renga: [README.md](README.md)
 - How to build, test, and release: [CONTRIBUTING.md](CONTRIBUTING.md)
 
+## Layers
+
+The code is split into layers by what each part may touch. Decisions about issues live in a core with no side effects. The code that touches the filesystem and the terminal wraps around that core (functional core, imperative shell).
+
+| Layer | What it holds | What it may touch |
+|---|---|---|
+| domain | Issues, statuses, priorities, labels, the rules for status changes, and frontmatter edits that take text and return text | Nothing: no files, no clock, no environment, no terminal |
+| store | Where issue files belong and how they are named (IDs, slugs, status and area directories); finding, numbering, moving, and writing issue files; generating and writing `issues/README.md`; reading `.renga.yml`; finding the project root; `Context` and `FbimError` | The filesystem and the current directory |
+| commands | One handler per subcommand, and helpers that several handlers share. A handler calls the store and the domain, prints the result, and decides the exit code | The terminal, the clock, and the user's `$EDITOR`; the filesystem only through the store |
+| cli | The clap definitions: `Cli`, `Command`, and one `*Args` struct per subcommand | Nothing |
+| entry | `main` in `main.rs` and `run` in `lib.rs`: parse the arguments, build `Context`, and call a handler. `help` is answered here | The terminal, and whatever the layers below touch |
+
+Dependencies point downward: entry, commands, store, domain, from top to bottom. A layer may use any layer below it, and never a layer above it. The domain depends on no other module of the crate, and receives settings such as `group_by` as values, not as `Config`. The cli layer sits outside this order: it depends on no other module, and the entry layer and the handlers use its types as plain data.
+
+**Architecture invariant:** only the commands and the entry layer print. The domain and the store report a warning by returning it as a value, and the handler decides how to show it.
+
+**Architecture invariant:** only the commands layer reads the clock. It reads the time once per change and passes it down, so the domain's rules are tested with fixed times.
+
+**Architecture invariant:** code that depends on how issues are stored belongs to the store, even when it only builds a path or parses a file name. Examples are `canonical_status_dir`, `make_slug`, and reading an ID from a file name. The domain takes the ID from its caller. Code goes to the domain only if it would hold for issues stored anywhere.
+
+`Context` and `FbimError` belong to the store because they describe where the issues are and whether one was found.
+
 ## Code map
 
-Each subcommand lives in its own file under `src/commands/`, and the code that finds, parses, rewrites, and places issue files lives in `src/issue.rs`. A command runs through these calls:
+Each subcommand lives in its own file under `src/commands/`, in the commands layer. The code that finds, parses, rewrites, and places issue files lives in `src/issue.rs`, which holds both the domain and the store. `src/project.rs`, `src/config.rs`, and `src/readme.rs` belong to the store. `src/cli.rs` is the cli layer, and `src/main.rs` and `src/lib.rs` are the entry layer. A command runs through these calls:
 
 ```
 main.rs  main                  prints any returned error and exits with code 1
@@ -46,7 +68,7 @@ The core of renga. The entry points are the `Issue` type, which a file parses in
 
 **Architecture invariant:** frontmatter is edited as YAML through a lossless syntax tree (the `yaml-edit` crate), never as lines of text. Only the values an edit touches change; comments, key order, keys that renga does not know, and the formatting of other keys survive. A value is replaced whole whatever its YAML style, and an edit whose result would not parse back is refused. Frontmatter that is not valid YAML is not edited.
 
-**Architecture invariant:** every status change goes through `set_status_and_times`, which also writes the times a change records (`started_at`, `closed_at`). This keeps `closed_at` present only while an issue is done, whichever command changed the status. The current time is read once per change, by `now_rfc3339`, and passed in, so the rules are tested with fixed times.
+**Architecture invariant:** every status change goes through `set_status_and_times`, which also writes the times a change records (`started_at`, `closed_at`). This keeps `closed_at` present only while an issue is done, whichever command changed the status. The time it writes comes from its caller (see Layers).
 
 **Architecture invariant:** the ID lives only in the file name, and the title lives only in the body's first H1 heading. Neither is stored in frontmatter.
 
@@ -72,12 +94,13 @@ End-to-end tests that run the compiled binary. See Testability below.
 
 ### Boundaries
 
-Renga deliberately has no network access, no locking, no git integration, and no re-serialization of frontmatter.
+Renga deliberately has no network access, no locking, no git integration, no re-serialization of frontmatter, and no abstraction over storage.
 
 - **No network.** All state is in the working tree. Sharing issues is the job of git or whatever syncs the files.
 - **No locking.** Two renga processes writing to the same issues directory at the same time can race. For example, two `create` calls can pick the same next ID. Renga assumes one writer at a time.
 - **No git integration.** Renga moves and edits files but never stages or commits them. The user decides when and how to commit.
 - **No re-serialization of frontmatter.** Renga never rebuilds frontmatter from parsed data; it edits the syntax tree in place. A key that renga rewrites may change style (a block list of labels becomes `[a, b]`), but nothing else in the frontmatter is reformatted.
+- **No abstraction over storage.** The store works on the filesystem directly; there is no trait for swapping in another backend (ports and adapters). The filesystem is the only storage renga has or plans to support. An abstraction with one implementation would only add indirection. Revisit this if renga has to store issues somewhere other than files, such as a remote API.
 
 ## Cross-cutting concerns
 

@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use clap::{CommandFactory, Parser};
 
-/// Domain errors for Renga operations.
+/// Errors that renga defines for its own operations.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum FbimError {
     /// No issue file found for the given ID.
