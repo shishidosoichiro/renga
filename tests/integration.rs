@@ -1902,6 +1902,41 @@ fn validate_detects_invalid_status_value() {
 }
 
 #[test]
+fn validate_finds_a_status_key_written_with_a_space_or_quotes() {
+    let dir = setup();
+    fs::write(
+        dir.path().join("issues/done/1-spaced.md"),
+        "---\nschema_version: 1\nstatus : done\n---\n\n# Spaced\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("issues/done/2-quoted.md"),
+        "---\nschema_version: 1\n\"status\": done\n---\n\n# Quoted\n",
+    )
+    .unwrap();
+    renga(&dir)
+        .args(["validate"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("missing status").not());
+}
+
+#[test]
+fn validate_reports_a_status_key_nested_under_another_key_as_missing() {
+    let dir = setup();
+    fs::write(
+        dir.path().join("issues/done/1-nested.md"),
+        "---\nschema_version: 1\nextra:\n  status: done\n---\n\n# Nested\n",
+    )
+    .unwrap();
+    renga(&dir)
+        .args(["validate"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("missing status"));
+}
+
+#[test]
 fn validate_detects_missing_status() {
     let dir = setup();
     fs::write(

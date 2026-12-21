@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    cli::ValidateArgs, domain::frontmatter::split_frontmatter, domain::issue::Issue,
+    cli::ValidateArgs, domain::frontmatter::frontmatter_has_key, domain::issue::Issue,
     domain::issue::Status, store::find::collect_issue_files, store::find::parse_issue,
     store::find::read_issue_file, store::layout::canonical_status_dir, store::layout::id_prefix,
     store::layout::is_dir_based, store::layout::issue_file_id, store::layout::issue_root,
@@ -75,9 +75,9 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
 
         let content =
             read_issue_file(path).with_context(|| format!("reading {}", path.display()))?;
-        let has_status = frontmatter_declares_status(&content);
         match parse_issue(path, &content) {
             Ok(issue) => {
+                let has_status = frontmatter_has_key(&content, "status") == Some(true);
                 issues.push((issue, has_status));
             }
             Err(_) => {
@@ -217,15 +217,6 @@ fn path_id(path: &Path) -> Option<u64> {
             .and_then(|s| s.to_str())
             .and_then(issue_file_id)
             .and_then(|id| id.parse::<u64>().ok())
-    }
-}
-
-fn frontmatter_declares_status(content: &str) -> bool {
-    match split_frontmatter(content) {
-        Some((frontmatter, _)) => frontmatter
-            .lines()
-            .any(|line| line.trim_start().starts_with("status:")),
-        None => false,
     }
 }
 

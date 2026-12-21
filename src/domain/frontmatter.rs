@@ -6,7 +6,10 @@ use std::{collections::HashMap, str::FromStr};
 use anyhow::{Context as _, Result};
 use serde::de::IgnoredAny;
 
-use crate::domain::{issue::Status, yaml::from_yaml_without_repeated_keys};
+use crate::domain::{
+    issue::Status,
+    yaml::{from_yaml, from_yaml_without_repeated_keys},
+};
 
 /// Apply `edit` to the frontmatter mapping and return the updated file content.
 ///
@@ -145,6 +148,23 @@ pub(crate) fn set_frontmatter_labels(content: &str, labels: &[String]) -> Result
 /// The OKF `type` value renga writes into issue frontmatter.
 pub(crate) const ISSUE_TYPE: &str = "Issue";
 
+/// Whether the frontmatter of `content` has `key` at its top level, however
+/// the YAML spells it (`status : done`, `"status": done`). A key nested under
+/// another key, or text inside a multi-line value, does not count; a key with
+/// an empty value does.
+///
+/// Returns `None` when `content` has no frontmatter, or the frontmatter is
+/// empty or not a YAML mapping that [`from_yaml`] reads. Unlike
+/// [`frontmatter_has_type`], a key repeated elsewhere in the frontmatter does
+/// not make it `None`.
+pub(crate) fn frontmatter_has_key(content: &str, key: &str) -> Option<bool> {
+    let (fm_str, _) = split_frontmatter(content)?;
+    // An empty frontmatter reads as `None`, like any frontmatter that is not
+    // a mapping.
+    let keys: HashMap<String, IgnoredAny> = from_yaml::<Option<_>>(fm_str).ok()??;
+    Some(keys.contains_key(key))
+}
+
 /// Whether the frontmatter declares a `type` key.
 ///
 /// Returns `None` when the file has no frontmatter, it cannot be parsed, or it
@@ -194,7 +214,7 @@ pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::{issue::Issue, yaml::from_yaml};
+    use crate::domain::issue::Issue;
     use std::path::Path;
 
     #[test]
@@ -547,5 +567,35 @@ mod tests {
         let content = "---\nstatus: open\nmilestone: v1\n---\n\n# Title\n";
         let updated = remove_frontmatter_field(content, "milestone").unwrap();
         assert_eq!(updated, "---\nstatus: open\n---\n\n# Title\n");
+    }
+
+    #[test]
+    fn frontmatter_has_key_reads_the_key_as_yaml() {
+        for content in [
+            "---\nstatus: done\n---\n",
+            "---\nstatus : done\n---\n",
+            "---\n\"status\": done\n---\n",
+            "---\nstatus:\n---\n",
+            "---\nother: 1\nother: 2\nstatus: done\n---\n",
+        ] {
+            assert_eq!(
+                frontmatter_has_key(content, "status"),
+                Some(true),
+                "{content}"
+            );
+        }
+        for content in [
+            "---\nextra:\n  status: done\n---\n",
+            "---\nnote: |\n  status: done\n---\n",
+        ] {
+            assert_eq!(
+                frontmatter_has_key(content, "status"),
+                Some(false),
+                "{content}"
+            );
+        }
+        assert_eq!(frontmatter_has_key("# no frontmatter\n", "status"), None);
+        assert_eq!(frontmatter_has_key("---\n- a\n---\n", "status"), None);
+        assert_eq!(frontmatter_has_key("---\n# empty\n---\n", "status"), None);
     }
 }
