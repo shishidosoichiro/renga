@@ -49,7 +49,6 @@ Closed issues are moved to `done/`.
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [289](open/289-frontmatter-の読み書きを-yaml-の構文木にそろえる.md) | open | medium | frontmatter の読み書きを YAML の構文木にそろえる |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
-| [308](open/308-読めないディレクトリの中の-issue-を見落とす-ディレクトリ.md) | open | low | 読めないディレクトリの中の issue を見落とす（ディレクトリ型 issue の README、validate・migrate） |
 
 ---
 

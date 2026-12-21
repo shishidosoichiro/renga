@@ -197,24 +197,81 @@ fn is_area_dir(entry: &DirEntry) -> bool {
             .any(|status| entry.path().join(status.to_string()).is_dir())
 }
 
-/// Recursively collect the primary file path of every issue under `issues_dir`
-/// (flat `N-slug.md` files and `N-slug/README.md` for directory-based issues),
-/// regardless of nesting depth above the status directory.
-///
-/// A directory that cannot be read is skipped. A caller that must see every
-/// file with some ID uses [`find_issue_files`], which fails instead.
-pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
-    walk_issue_files(issues_dir)
-        .filter_map(Result::ok)
-        .collect()
+/// An entry under the issues directory that could not be read, so the
+/// issues inside it, if any, are unknown.
+#[derive(Debug)]
+pub(crate) struct UnreadableEntry {
+    /// The directory or file that could not be read.
+    pub(crate) path: PathBuf,
+    /// Why it could not be read.
+    pub(crate) error: std::io::Error,
 }
 
-/// The walk behind [`collect_issue_files`] and [`find_issue_files`]: the
+impl std::fmt::Display for UnreadableEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "cannot read {}: {}", self.path.display(), self.error)
+    }
+}
+
+impl std::error::Error for UnreadableEntry {}
+
+impl UnreadableEntry {
+    /// The entry a walk of `issues_dir` failed on. walkdir names no path when
+    /// listing a directory fails midway, so fall back to `issues_dir`.
+    fn from_walk(e: walkdir::Error, issues_dir: &Path) -> Self {
+        let path = e.path().unwrap_or(issues_dir).to_path_buf();
+        // The bare I/O error, since `path` already says where. Only a
+        // filesystem loop has none, and the walk does not follow links, so
+        // that does not happen; walkdir's own description covers it anyway.
+        let description = e.to_string();
+        let error = e
+            .into_io_error()
+            .unwrap_or_else(|| std::io::Error::other(description));
+        UnreadableEntry { path, error }
+    }
+}
+
+/// What [`scan_issue_files`] found.
+pub(crate) struct IssueFileScan {
+    /// The primary file of every issue that could be reached.
+    pub(crate) files: Vec<PathBuf>,
+    /// The entries that could not be read; issues inside them are missing
+    /// from `files`.
+    pub(crate) unreadable: Vec<UnreadableEntry>,
+}
+
+/// Recursively collect the primary file path of every issue under `issues_dir`
+/// (flat `N-slug.md` files and `N-slug/README.md` for directory-based issues),
+/// regardless of nesting depth above the status directory, together with the
+/// entries that could not be read.
+pub(crate) fn scan_issue_files(issues_dir: &Path) -> IssueFileScan {
+    let mut scan = IssueFileScan {
+        files: Vec::new(),
+        unreadable: Vec::new(),
+    };
+    for item in walk_issue_files(issues_dir) {
+        match item {
+            Ok(path) => scan.files.push(path),
+            Err(entry) => scan.unreadable.push(entry),
+        }
+    }
+    scan
+}
+
+/// The issue files of [`scan_issue_files`], skipping what cannot be read. A
+/// caller that must not miss an issue uses [`scan_issue_files`] or
+/// [`find_issue_files`] instead.
+pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
+    scan_issue_files(issues_dir).files
+}
+
+/// The walk behind [`scan_issue_files`] and [`find_issue_files`]: the
 /// primary file of each issue, or an error for an entry that cannot be read,
-/// so that each caller decides whether to skip it.
-fn walk_issue_files(issues_dir: &Path) -> impl Iterator<Item = walkdir::Result<PathBuf>> {
+/// so that each caller decides what to do with it.
+fn walk_issue_files(issues_dir: &Path) -> impl Iterator<Item = Result<PathBuf, UnreadableEntry>> {
     // Sorted so that issues sharing an ID keep the same relative order on
     // every filesystem (callers sort by ID with a stable sort).
+    let root = issues_dir.to_path_buf();
     let mut it = WalkDir::new(issues_dir)
         .min_depth(1)
         .sort_by_file_name()
@@ -222,15 +279,23 @@ fn walk_issue_files(issues_dir: &Path) -> impl Iterator<Item = walkdir::Result<P
     std::iter::from_fn(move || loop {
         let entry = match it.next()? {
             Ok(entry) => entry,
-            Err(e) => return Some(Err(e)),
+            Err(e) => return Some(Err(UnreadableEntry::from_walk(e, &root))),
         };
         if is_dir_based_issue(&entry) {
             it.skip_current_dir();
             let readme = entry.path().join("README.md");
-            if readme.exists() {
-                return Some(Ok(readme));
+            // `exists()` would read an unreadable directory as one without
+            // a README.md, and so as no issue at all.
+            match readme.try_exists() {
+                Ok(true) => return Some(Ok(readme)),
+                Ok(false) => continue,
+                Err(error) => {
+                    return Some(Err(UnreadableEntry {
+                        path: entry.path().to_path_buf(),
+                        error,
+                    }))
+                }
             }
-            continue;
         }
         if entry.file_type().is_file() && is_issue_file_name(&entry.file_name().to_string_lossy()) {
             return Some(Ok(entry.path().to_path_buf()));
@@ -290,9 +355,9 @@ pub(crate) fn find_only_issue(issues_dir: &Path, id: &str) -> Result<Option<Path
 pub(crate) struct Listing {
     /// The issues that passed the filters, in ID order.
     pub(crate) issues: Vec<Issue>,
-    /// One message for each issue file that could not be read. Such a file
-    /// gets an unknown status; its warning is kept even when the filters
-    /// drop it from `issues`.
+    /// One message for each issue file or directory that could not be read.
+    /// Such a file gets an unknown status; its warning is kept even when the
+    /// filters drop it from `issues`.
     pub(crate) warnings: Vec<String>,
 }
 
@@ -301,7 +366,8 @@ pub(crate) struct Listing {
 /// It does not fail. A file that cannot be read, or whose frontmatter cannot
 /// be parsed, becomes an issue with an unknown status, which the filters may
 /// then drop; an unreadable file also gets a message in
-/// [`Listing::warnings`]. Directories that cannot be walked are skipped.
+/// [`Listing::warnings`]. So does a directory that cannot be read, since the
+/// issues inside it are missing from the listing.
 ///
 /// `status_filter`:
 /// - `None` — return all issues regardless of status
@@ -317,12 +383,15 @@ pub fn all_issues(
     milestone_filter: Option<&str>,
     assignee_filter: Option<&str>,
 ) -> Listing {
-    let mut files = collect_issue_files(issues_dir);
+    let IssueFileScan {
+        mut files,
+        unreadable,
+    } = scan_issue_files(issues_dir);
 
     files.sort_by_key(|p| extract_id(p).parse::<u64>().unwrap_or(0));
 
     let mut results = Vec::new();
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = unreadable.iter().map(ToString::to_string).collect();
     for path in files {
         // A file that cannot be read still exists, so keep going rather than
         // aborting the whole listing: it falls through to the unknown-status

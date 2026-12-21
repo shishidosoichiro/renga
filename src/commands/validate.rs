@@ -8,8 +8,8 @@ use std::{
 
 use crate::{
     cli::ValidateArgs, domain::issue::frontmatter_status, domain::issue::Issue,
-    domain::issue::Status, store::find::collect_issue_files, store::find::parse_issue,
-    store::find::read_issue_file, store::layout::canonical_status_dir, store::layout::id_prefix,
+    domain::issue::Status, store::find::parse_issue, store::find::read_issue_file,
+    store::find::scan_issue_files, store::layout::canonical_status_dir, store::layout::id_prefix,
     store::layout::is_dir_based, store::layout::issue_file_id, store::layout::issue_root,
     store::layout::validate_area_for_group_by, store::write::relocate_issue_unless_taken,
     store::write::Relocation, store::Context,
@@ -50,8 +50,9 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
 
     let selected_ids = parse_selected_ids(ids)?;
 
-    let all_files = collect_issue_files(&ctx.issues_dir);
-    let mut files: Vec<PathBuf> = all_files
+    let scan = scan_issue_files(&ctx.issues_dir);
+    let mut files: Vec<PathBuf> = scan
+        .files
         .into_iter()
         .filter(|path| match &selected_ids {
             Some(ids) => path_id_matches(path, ids),
@@ -60,7 +61,17 @@ fn validate_inner(ctx: &Context, ids: &[String], auto_correct: bool) -> Result<V
         .collect();
     files.sort();
 
-    let mut findings: Vec<Finding> = Vec::new();
+    // Reported even when IDs are selected: whether one of them is inside
+    // is unknown.
+    let mut findings: Vec<Finding> = scan
+        .unreadable
+        .iter()
+        .map(|entry| Finding {
+            path: rel_path(&entry.path, &ctx.issues_dir),
+            message: "cannot be read",
+            is_error: true,
+        })
+        .collect();
     let mut corrections: Vec<Correction> = Vec::new();
     let mut id_map: HashMap<u64, Vec<String>> = HashMap::new();
     let mut issues: Vec<(Issue, bool)> = Vec::new();
@@ -223,10 +234,12 @@ fn path_id(path: &Path) -> Option<u64> {
 }
 
 fn rel_path(path: &Path, issues_dir: &Path) -> String {
-    path.strip_prefix(issues_dir)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .to_string()
+    let rel = path.strip_prefix(issues_dir).unwrap_or(path);
+    if rel.as_os_str().is_empty() {
+        // The issues directory itself.
+        return ".".to_string();
+    }
+    rel.to_string_lossy().to_string()
 }
 
 fn writable_status_dir(status: Status) -> Option<&'static str> {

@@ -1555,6 +1555,75 @@ fn create_with_custom_id_fails_when_a_directory_cannot_be_read() {
     assert!(!dir.path().join("issues/open/5-b.md").exists());
 }
 
+/// Make `dir` unreadable, run `f`, and make `dir` readable again so that the
+/// temporary directory can be removed. Tests that use it must run as a user
+/// other than root, who could read the directory anyway.
+#[cfg(unix)]
+fn with_unreadable_dir<T>(dir: &std::path::Path, f: impl FnOnce() -> T) -> T {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o000)).unwrap();
+    let result = f();
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+    result
+}
+
+/// Set up `issues/done/5-b/README.md`, a directory-based issue, and return
+/// its directory.
+#[cfg(unix)]
+fn dir_based_done_issue_5(dir: &TempDir) -> std::path::PathBuf {
+    let issue = dir.path().join("issues/done/5-b");
+    fs::create_dir_all(&issue).unwrap();
+    fs::write(issue.join("README.md"), "---\nstatus: done\n---\n\n# B\n").unwrap();
+    issue
+}
+
+#[cfg(unix)]
+#[test]
+fn create_with_custom_id_fails_when_a_directory_based_issue_cannot_be_read() {
+    let dir = setup();
+    let issue = dir_based_done_issue_5(&dir);
+    let assert = with_unreadable_dir(&issue, || {
+        renga(&dir).args(["create", "X", "--id", "5"]).assert()
+    });
+    assert
+        .failure()
+        .stderr(predicate::str::contains("cannot read"))
+        .stderr(predicate::str::contains("5-b"));
+    assert!(!dir.path().join("issues/open/5-x.md").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn validate_reports_a_directory_that_cannot_be_read() {
+    let dir = setup();
+    let issue = dir_based_done_issue_5(&dir);
+    // Also when other IDs are selected: whether one of them is inside is
+    // unknown.
+    for args in [&["validate"][..], &["validate", "1"]] {
+        let assert = with_unreadable_dir(&issue, || renga(&dir).args(args).assert());
+        assert
+            .failure()
+            .stdout(predicate::str::contains("done/5-b: cannot be read"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn migrate_and_list_warn_about_a_directory_that_cannot_be_read() {
+    let dir = setup();
+    let hidden = dir.path().join("issues/done/x");
+    fs::create_dir_all(&hidden).unwrap();
+    fs::write(hidden.join("5-a.md"), "---\nstatus: done\n---\n\n# A\n").unwrap();
+    for args in [&["migrate"][..], &["list"]] {
+        let assert = with_unreadable_dir(&hidden, || renga(&dir).args(args).assert());
+        assert
+            .success()
+            .stderr(predicate::str::contains("warning:"))
+            .stderr(predicate::str::contains("cannot read"))
+            .stderr(predicate::str::contains("done/x"));
+    }
+}
+
 #[test]
 fn create_with_id_zero_fails() {
     let dir = setup();

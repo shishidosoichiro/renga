@@ -8,11 +8,12 @@ use crate::{
     domain::frontmatter::frontmatter_has_type, domain::frontmatter::insert_type_field,
     domain::frontmatter::ISSUE_TYPE, store::find::collect_issue_files,
     store::find::legacy_flat_issue_files, store::find::parse_issue, store::find::read_issue_file,
-    store::layout::canonical_status_dir, store::layout::dir_form_root, store::layout::extract_id,
-    store::layout::is_dir_based, store::layout::issue_root,
-    store::layout::validate_area_for_group_by, store::write::convert_flat_to_dir_unless_taken,
-    store::write::move_issue_unless_taken, store::write::relocate_issue_unless_taken,
-    store::write::write_issue_file, store::write::Relocation, store::Context,
+    store::find::scan_issue_files, store::layout::canonical_status_dir,
+    store::layout::dir_form_root, store::layout::extract_id, store::layout::is_dir_based,
+    store::layout::issue_root, store::layout::validate_area_for_group_by,
+    store::write::convert_flat_to_dir_unless_taken, store::write::move_issue_unless_taken,
+    store::write::relocate_issue_unless_taken, store::write::write_issue_file,
+    store::write::Relocation, store::Context,
 };
 
 /// Run the migrate command.
@@ -31,6 +32,12 @@ use crate::{
 ///    `type` (whatever its value) are left alone.
 pub fn run(ctx: &Context) -> Result<()> {
     ctx.check_issues_dir()?;
+
+    // Issues inside a directory that cannot be read cannot be migrated; say
+    // so once, here, rather than on every scan below.
+    for entry in scan_issue_files(&ctx.issues_dir).unreadable {
+        eprintln!("warning: {entry}; issues inside it are not migrated");
+    }
 
     ctx.create_status_dirs()?;
 

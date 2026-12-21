@@ -139,7 +139,8 @@ fn markdown_path(path: &Path) -> String {
 
 /// Regenerate and write `issues/README.md` to disk.
 ///
-/// Returns a warning for each issue file that could not be read.
+/// Returns a warning for each issue file or directory that could not be read,
+/// since the issues inside it are missing from the README.
 pub fn write_readme(issues_dir: &Path, config: &Config) -> Result<Vec<String>> {
     let listing = all_issues(
         issues_dir,
