@@ -1,10 +1,11 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: []
+closed_at: 2026-12-21T13:12:56+09:00
 ---
 
 # done・pending・in-progress の重複したコマンド実装を共通化する

@@ -50,7 +50,6 @@ Closed issues are moved to `done/`.
 | [275](open/275-validate-が-status-キーを行頭の文字列で探しており-yaml-として.md) | open | low | validate が status キーを行頭の文字列で探しており、YAML として判定していない |
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [285](open/285-reopen-が-done-の-issue-を探すとき-アルファベット順に頼らな.md) | open | low | reopen が done の issue を探すとき、アルファベット順に頼らない |
-| [288](open/288-done-pending-in-progress-の重複したコマンド実装を共通化する.md) | open | medium | done・pending・in-progress の重複したコマンド実装を共通化する |
 | [289](open/289-frontmatter-の読み書きを-yaml-の構文木にそろえる.md) | open | medium | frontmatter の読み書きを YAML の構文木にそろえる |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
 | [301](open/301-コマンドが直接行っているファイル操作を-store-に寄せる.md) | open | medium | コマンドが直接行っているファイル操作を store に寄せる |

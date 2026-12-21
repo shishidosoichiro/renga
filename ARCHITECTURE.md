@@ -72,7 +72,7 @@ The `Issue` type with its `Status` and `Priority` (`issue.rs`), label rules and 
 
 `Context` (`mod.rs`) carries the project root, the issues directory, and the loaded `Config` to the handlers. `FbimError` holds the errors specific to renga, such as an unknown issue ID; its name comes from the project's former name, File-Based Issue Management.
 
-- `find.rs`: the lookup functions `find_issue`, `find_active_issue`, and `find_editable_issue`; `all_issues`, which lists issues; `next_id`; and `parse_issue` and `load_issue`, which read the ID and fallback title from the file name and call `Issue::parse`.
+- `find.rs`: the lookup functions `find_issue`, `find_active_issue`, and `find_editable_issue`; `all_issues`, which lists issues; `next_id`; `read_issue_file`, through which commands read an issue file; and `parse_issue` and `load_issue`, which read the ID and fallback title from the file name and call `Issue::parse`.
 - `layout.rs`: file names (IDs and slugs) and the directory each issue belongs in.
 - `write.rs`: moving an issue file and converting it between the flat and directory forms.
 - `project.rs` and `config.rs`: `find_project_root` walks up from the current directory. It stops at the first directory that contains `.renga.yml` or `issues/`, and checks `.renga.yml` first in each directory. `Config` is the parsed `.renga.yml`; its `Defaults` hold the values used when a flag is omitted.
@@ -90,7 +90,7 @@ The `Issue` type with its `Status` and `Priority` (`issue.rs`), label rules and 
 
 ### `src/commands/`
 
-One file per subcommand, each with a `run` function that `lib.rs` calls. Helpers that several handlers share, such as `now_rfc3339`, live in `mod.rs`.
+One file per subcommand, each with a `run` function that `lib.rs` calls. Helpers that several handlers share, such as `now_rfc3339`, live in `mod.rs`. Helpers for the commands whose only job is to move an issue to another status (`done`, `pending`, `in-progress`, `reopen`) live in `transition.rs`.
 
 ### `tests/integration.rs`
 

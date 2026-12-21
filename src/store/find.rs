@@ -56,10 +56,17 @@ pub(crate) fn parse_issue(path: &Path, content: &str) -> Result<Issue> {
     Issue::parse(extract_id(path), path, content, &file_stem_title(path))
 }
 
+/// Read the issue file at `path` as text.
+///
+/// The error does not name the path: add it with `with_context` where the
+/// message needs it.
+pub(crate) fn read_issue_file(path: &Path) -> Result<String> {
+    Ok(std::fs::read_to_string(path)?)
+}
+
 /// Read the file at `path` and parse it as an issue.
 pub(crate) fn load_issue(path: &Path) -> Result<Issue> {
-    let content =
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let content = read_issue_file(path).with_context(|| format!("reading {}", path.display()))?;
     parse_issue(path, &content)
 }
 

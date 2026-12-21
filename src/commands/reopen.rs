@@ -5,39 +5,23 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result};
 
 use crate::{
-    cli::ReopenArgs, commands::now_rfc3339, commands::set_status_for_transition,
-    domain::issue::Status, store::find::find_issue, store::find::parse_issue,
-    store::layout::issue_root, store::write::relocate_issue, store::Context, store::FbimError,
+    cli::ReopenArgs, commands::now_rfc3339, domain::issue::Status, store::find::find_issue,
+    store::find::parse_issue, store::find::read_issue_file, store::layout::issue_root,
+    store::write::relocate_issue, store::Context, store::FbimError,
 };
+
+use super::transition::{self, set_status_for_transition};
 
 /// Run the reopen command.
 pub fn run(args: ReopenArgs, ctx: &Context) -> Result<()> {
-    ctx.check_issues_dir()?;
-
-    let mut had_error = false;
-    for id in &args.ids {
-        match reopen_one(id, ctx) {
-            Ok(dest) => println!("{}", dest.display()),
-            Err(e) => {
-                eprintln!("error: {e}");
-                had_error = true;
-            }
-        }
-    }
-
-    super::write_readme(ctx)?;
-
-    if had_error {
-        std::process::exit(1);
-    }
-    Ok(())
+    transition::run_each(&args.ids, ctx, |id| reopen_one(id, ctx))
 }
 
 fn reopen_one(id: &str, ctx: &Context) -> Result<PathBuf> {
     let path = find_issue(&ctx.issues_dir, id, true)?
         .ok_or_else(|| FbimError::IssueNotFound(id.to_owned()))?;
 
-    let content = std::fs::read_to_string(&path)?;
+    let content = read_issue_file(&path)?;
     // Tolerate unparseable frontmatter here (mirrors the pre-group_by
     // behavior): fall back to no area, which places the issue at the flat
     // `issues/open/` directory regardless of group_by.
@@ -45,7 +29,7 @@ fn reopen_one(id: &str, ctx: &Context) -> Result<PathBuf> {
     let area = parsed.as_ref().map_or("", |issue| issue.area.as_str());
     let updated = set_status_for_transition(&content, &path, Status::Open, &now_rfc3339());
 
-    let open_dir = super::canonical_dir(ctx, area, "open");
+    let open_dir = super::canonical_dir(ctx, area, &Status::Open.to_string());
     let src_root = issue_root(&path);
     let entry_name = src_root
         .file_name()

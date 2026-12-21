@@ -1,53 +1,14 @@
 //! `renga pending` command handler.
 
-use std::path::PathBuf;
-
 use anyhow::Result;
 
-use crate::{
-    cli::PendingArgs, commands::now_rfc3339, commands::set_status_for_transition,
-    domain::issue::Status, store::find::find_active_issue, store::find::parse_issue,
-    store::write::relocate_issue, store::Context, store::FbimError,
-};
+use crate::{cli::PendingArgs, domain::issue::Status, store::Context};
+
+use super::transition;
 
 /// Run the pending command.
 pub fn run(args: PendingArgs, ctx: &Context) -> Result<()> {
-    ctx.check_issues_dir()?;
-
-    let mut had_error = false;
-    for id in &args.ids {
-        match move_one(id, ctx) {
-            Ok(dest) => println!("{}", dest.display()),
-            Err(e) => {
-                eprintln!("error: {e}");
-                had_error = true;
-            }
-        }
-    }
-
-    super::write_readme(ctx)?;
-
-    if had_error {
-        std::process::exit(1);
-    }
-    Ok(())
-}
-
-fn move_one(id: &str, ctx: &Context) -> Result<PathBuf> {
-    let active = find_active_issue(&ctx.issues_dir, id)?
-        .ok_or_else(|| FbimError::IssueNotFound(id.to_owned()))?;
-    if let Some(warning) = &active.warning {
-        super::print_warnings(warning.messages());
-    }
-    let path = active.path;
-
-    let content = std::fs::read_to_string(&path)?;
-    // Tolerate unparseable frontmatter (pre-group_by behavior): fall back to
-    // no area, which places the issue at the flat `issues/pending/`
-    // directory regardless of group_by.
-    let area = parse_issue(&path, &content).map_or_else(|_| String::new(), |issue| issue.area);
-    let updated = set_status_for_transition(&content, &path, Status::Pending, &now_rfc3339());
-
-    let dest_dir = super::canonical_dir(ctx, &area, "pending");
-    relocate_issue(&path, &updated, &dest_dir)
+    transition::run_each(&args.ids, ctx, |id| {
+        transition::move_active(id, ctx, Status::Pending)
+    })
 }
