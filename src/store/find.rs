@@ -91,9 +91,9 @@ pub(crate) fn load_issue(path: &Path) -> Result<Issue> {
 /// subtree are skipped.
 ///
 /// Entries are visited in file-name order, so when several files share an ID
-/// the same one is returned on every filesystem: within one parent directory
-/// `done/` comes before `open/`, which lets `reopen` see the done copy and
-/// report the collision.
+/// the same one is returned on every filesystem. Which one that is depends on
+/// the directory names; a caller that must not pick one of several files
+/// uses [`find_issue_files`] instead.
 pub fn find_issue(issues_dir: &Path, id: &str, include_done: bool) -> Result<Option<PathBuf>> {
     let num: u64 = id
         .parse()
@@ -277,6 +277,21 @@ pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+/// Every issue file whose ID equals `id` (compared as integers, so `"42"` and
+/// `"00042"` match the same files), in file-name order.
+///
+/// Unlike [`find_issue`], which stops at the first match, this tells a caller
+/// whether several files share the ID.
+pub(crate) fn find_issue_files(issues_dir: &Path, id: &str) -> Result<Vec<PathBuf>> {
+    let num: u64 = id
+        .parse()
+        .with_context(|| format!("invalid issue ID: {id}"))?;
+    Ok(collect_issue_files(issues_dir)
+        .into_iter()
+        .filter(|path| extract_id(path).parse::<u64>().ok() == Some(num))
+        .collect())
 }
 
 /// What [`all_issues`] found.

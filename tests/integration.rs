@@ -1314,7 +1314,7 @@ fn reopen_fails_when_open_issue_with_same_name_exists() {
         .args(["reopen", "1"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("already exists"));
+        .stderr(predicate::str::contains("ID 1 is used by 2 files"));
 }
 
 #[test]
@@ -3181,6 +3181,63 @@ fn reopen_relocates_within_area_bucket() {
 }
 
 #[test]
+fn reopen_refuses_to_move_onto_a_leftover_that_is_not_an_issue() {
+    let dir = setup();
+    // A directory issue under done/, and a leftover directory of the same
+    // name under open/ that has no README.md, so it is not an issue.
+    fs::create_dir_all(dir.path().join("issues/done/1-foo")).unwrap();
+    fs::write(
+        dir.path().join("issues/done/1-foo/README.md"),
+        "---\nstatus: done\n---\n\n# Foo\n",
+    )
+    .unwrap();
+    fs::create_dir_all(dir.path().join("issues/open/1-foo")).unwrap();
+    fs::write(dir.path().join("issues/open/1-foo/note.txt"), "left over\n").unwrap();
+
+    renga(&dir)
+        .args(["reopen", "1"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("already exists as an open issue"));
+
+    assert!(dir.path().join("issues/done/1-foo/README.md").exists());
+    assert!(!dir.path().join("issues/open/1-foo/README.md").exists());
+}
+
+#[test]
+fn reopen_rejects_an_id_that_is_not_a_number() {
+    let dir = setup();
+    renga(&dir)
+        .args(["reopen", "abc"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("invalid issue ID: abc"));
+}
+
+#[test]
+fn reopen_refuses_an_id_used_by_files_in_different_areas() {
+    let dir = setup();
+    fs::write(dir.path().join(".renga.yml"), "group_by: [area]\n").unwrap();
+    fs::create_dir_all(dir.path().join("issues/api/open")).unwrap();
+    fs::create_dir_all(dir.path().join("issues/core/done")).unwrap();
+    let misplaced = dir.path().join("issues/api/open/1-foo.md");
+    let done = dir.path().join("issues/core/done/1-foo.md");
+    fs::write(&misplaced, "---\nstatus: open\narea: core\n---\n\n# Foo\n").unwrap();
+    fs::write(&done, "---\nstatus: done\narea: core\n---\n\n# Foo\n").unwrap();
+
+    renga(&dir)
+        .args(["reopen", "1"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("ID 1 is used by 2 files"))
+        .stderr(predicate::str::contains("renga validate 1"));
+
+    assert!(misplaced.exists());
+    assert!(done.exists());
+    assert!(!dir.path().join("issues/core/open/1-foo.md").exists());
+}
+
+#[test]
 fn reopen_rejects_collision_within_area_bucket() {
     let dir = setup();
     fs::write(dir.path().join(".renga.yml"), "group_by: [area]\n").unwrap();
@@ -3199,7 +3256,7 @@ fn reopen_rejects_collision_within_area_bucket() {
         .args(["reopen", "1"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("already exists"));
+        .stderr(predicate::str::contains("ID 1 is used by 2 files"));
 }
 
 #[test]

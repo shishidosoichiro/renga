@@ -1,10 +1,11 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: low
 area: core
-labels: []
+labels: [bug, found_at:0.17.0, fixed_at:0.20.0]
+closed_at: 2026-12-21T22:48:09+09:00
 ---
 
 # reopen が done の issue を探すとき、アルファベット順に頼らない
