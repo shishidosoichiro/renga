@@ -84,65 +84,6 @@ pub(crate) fn load_issue(path: &Path) -> Result<Issue> {
     parse_issue(path, &content)
 }
 
-/// Search `issues_dir` recursively for an issue by ID.
-///
-/// The `id` argument is parsed as an integer so both `"42"` and `"00042"` match
-/// the same file. When `include_done` is `false`, files under the `done/`
-/// subtree are skipped.
-///
-/// Entries are visited in file-name order, so when several files share an ID
-/// the same one is returned on every filesystem. Which one that is depends on
-/// the directory names; a caller that must not pick one of several files
-/// uses [`find_only_issue`] instead.
-pub fn find_issue(issues_dir: &Path, id: &str, include_done: bool) -> Result<Option<PathBuf>> {
-    let num: u64 = id
-        .parse()
-        .with_context(|| format!("invalid issue ID: {id}"))?;
-    let mut it = WalkDir::new(issues_dir)
-        .min_depth(1)
-        .sort_by_file_name()
-        .into_iter();
-    while let Some(entry) = it.next() {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-
-        if entry.file_type().is_dir() {
-            if !is_dir_based_issue(&entry) {
-                continue;
-            }
-            // The issue's own files are not issues — never descend, even when
-            // this directory is filtered out below.
-            it.skip_current_dir();
-            if !include_done && status_dir_name(entry.path()).as_deref() == Some("done") {
-                continue;
-            }
-            if id_prefix(&name).and_then(|id| id.parse::<u64>().ok()) == Some(num) {
-                let readme = entry.path().join("README.md");
-                if readme.exists() {
-                    return Ok(Some(readme));
-                }
-            }
-            continue;
-        }
-
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        if issue_file_id(&name).is_none() {
-            continue;
-        }
-        if !include_done && status_dir_name(entry.path()).as_deref() == Some("done") {
-            continue;
-        }
-        if let Some(id) = issue_file_id(&name) {
-            if id.parse::<u64>().unwrap_or(0) == num {
-                return Ok(Some(entry.path().to_path_buf()));
-            }
-        }
-    }
-    Ok(None)
-}
-
 /// Search for an active issue by ID.
 ///
 /// Normal `done/` issues are excluded. If the file is misplaced under `done/`
@@ -263,54 +204,58 @@ fn is_area_dir(entry: &DirEntry) -> bool {
 /// A directory that cannot be read is skipped. A caller that must see every
 /// file with some ID uses [`find_issue_files`], which fails instead.
 pub(crate) fn collect_issue_files(issues_dir: &Path) -> Vec<PathBuf> {
-    walk_issue_files(issues_dir, true).unwrap_or_default()
+    walk_issue_files(issues_dir)
+        .filter_map(Result::ok)
+        .collect()
 }
 
-/// The walk behind [`collect_issue_files`] and [`find_issue_files`]: when
-/// `skip_errors` is false, the first entry that cannot be read is an error.
-fn walk_issue_files(issues_dir: &Path, skip_errors: bool) -> Result<Vec<PathBuf>> {
-    let mut files = Vec::new();
+/// The walk behind [`collect_issue_files`] and [`find_issue_files`]: the
+/// primary file of each issue, or an error for an entry that cannot be read,
+/// so that each caller decides whether to skip it.
+fn walk_issue_files(issues_dir: &Path) -> impl Iterator<Item = walkdir::Result<PathBuf>> {
     // Sorted so that issues sharing an ID keep the same relative order on
     // every filesystem (callers sort by ID with a stable sort).
     let mut it = WalkDir::new(issues_dir)
         .min_depth(1)
         .sort_by_file_name()
         .into_iter();
-    while let Some(entry) = it.next() {
-        let entry = match entry {
+    std::iter::from_fn(move || loop {
+        let entry = match it.next()? {
             Ok(entry) => entry,
-            Err(_) if skip_errors => continue,
-            Err(e) => return Err(e.into()),
+            Err(e) => return Some(Err(e)),
         };
         if is_dir_based_issue(&entry) {
+            it.skip_current_dir();
             let readme = entry.path().join("README.md");
             if readme.exists() {
-                files.push(readme);
+                return Some(Ok(readme));
             }
-            it.skip_current_dir();
             continue;
         }
         if entry.file_type().is_file() && is_issue_file_name(&entry.file_name().to_string_lossy()) {
-            files.push(entry.path().to_path_buf());
+            return Some(Ok(entry.path().to_path_buf()));
         }
-    }
-    Ok(files)
+    })
 }
 
 /// Every issue file whose ID equals `id` (compared as integers, so `"42"` and
 /// `"00042"` match the same files), in file-name order.
 ///
-/// Unlike [`find_issue`], which stops at the first match, this tells a caller
-/// whether several files share the ID. A directory that cannot be read is an
-/// error, since a file with the ID might be inside it.
-fn find_issue_files(issues_dir: &Path, id: &str) -> Result<Vec<PathBuf>> {
+/// The ID is parsed as an integer; an ID that is not one is an error. A
+/// directory that cannot be read is an error too, since a file with the ID
+/// might be inside it.
+pub(crate) fn find_issue_files(issues_dir: &Path, id: &str) -> Result<Vec<PathBuf>> {
     let num: u64 = id
         .parse()
         .with_context(|| format!("invalid issue ID: {id}"))?;
-    Ok(walk_issue_files(issues_dir, false)?
-        .into_iter()
-        .filter(|path| extract_id(path).parse::<u64>().ok() == Some(num))
-        .collect())
+    let mut files = Vec::new();
+    for path in walk_issue_files(issues_dir) {
+        let path = path?;
+        if extract_id(&path).parse::<u64>().ok() == Some(num) {
+            files.push(path);
+        }
+    }
+    Ok(files)
 }
 
 /// The one issue file whose ID equals `id`, or `None` when there is none.
@@ -663,19 +608,19 @@ mod tests {
     }
 
     #[test]
-    fn find_issue_ignores_files_inside_dir_based_issue() {
+    fn find_only_issue_ignores_files_inside_dir_based_issue() {
         let dir = TempDir::new().unwrap();
         let issue_dir = dir_based_issue_with_attachment(&dir);
 
-        assert_eq!(find_issue(dir.path(), "9", true).unwrap(), None);
+        assert_eq!(find_only_issue(dir.path(), "9").unwrap(), None);
         assert_eq!(
-            find_issue(dir.path(), "1", true).unwrap(),
+            find_only_issue(dir.path(), "1").unwrap(),
             Some(issue_dir.join("README.md"))
         );
     }
 
     #[test]
-    fn find_issue_ignores_attachments_in_done_dir_based_issue() {
+    fn find_only_issue_ignores_attachments_in_done_dir_based_issue() {
         let dir = TempDir::new().unwrap();
         let issue_dir = dir.path().join("done").join("1-task");
         std::fs::create_dir_all(&issue_dir).unwrap();
@@ -690,9 +635,9 @@ mod tests {
         )
         .unwrap();
 
-        // The done/ directory is filtered out, but the walk must still not
-        // descend into it and surface the attachment as issue 9.
-        assert_eq!(find_issue(dir.path(), "9", false).unwrap(), None);
+        // The walk must not descend into the issue's directory and surface
+        // the attachment as issue 9.
+        assert_eq!(find_only_issue(dir.path(), "9").unwrap(), None);
     }
 
     /// Build `<dir>/2024-q1/open/1-task.md` — a `group_by` area directory whose
@@ -769,14 +714,14 @@ mod tests {
     }
 
     #[test]
-    fn find_issue_locates_by_numeric_id() {
+    fn find_only_issue_locates_by_numeric_id() {
         let dir = TempDir::new().unwrap();
         std::fs::write(
             dir.path().join("00005-my-issue.md"),
             "---\nstatus: open\n---\n\n# My Issue\n",
         )
         .unwrap();
-        let found = find_issue(dir.path(), "5", false).unwrap();
+        let found = find_only_issue(dir.path(), "5").unwrap();
         assert!(found.is_some());
         assert!(found.unwrap().ends_with("00005-my-issue.md"));
     }
@@ -813,17 +758,16 @@ mod tests {
     }
 
     #[test]
-    fn find_issue_prefers_the_first_match_in_file_name_order() {
-        // Regardless of the order the filesystem lists entries in, a duplicate
-        // ID under done/ is found before the one under open/.
+    fn find_only_issue_refuses_an_id_used_by_several_files() {
         let dir = TempDir::new().unwrap();
         for status in ["open", "done"] {
             let d = dir.path().join("core").join(status);
             std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join("1-foo.md"), "---\nstatus: open\n---\n\n# Foo\n").unwrap();
         }
-        let found = find_issue(dir.path(), "1", true).unwrap().unwrap();
-        assert!(found.ends_with("core/done/1-foo.md"), "{}", found.display());
+        assert_eq!(find_issue_files(dir.path(), "1").unwrap().len(), 2);
+        let err = find_only_issue(dir.path(), "1").unwrap_err().to_string();
+        assert!(err.contains("ID 1 is used by 2 files"), "{err}");
     }
 
     #[cfg(unix)]
@@ -843,7 +787,9 @@ mod tests {
         let listed = collect_issue_files(dir.path());
         std::fs::set_permissions(&hidden, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        assert!(found.is_err(), "{found:?}");
+        // Run as a user other than root, who could read the directory anyway.
+        let err = found.unwrap_err().to_string();
+        assert!(err.contains("Permission denied"), "{err}");
         assert_eq!(listed, vec![open.join("5-a.md")]);
     }
 }

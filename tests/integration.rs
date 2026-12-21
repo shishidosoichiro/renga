@@ -1517,6 +1517,45 @@ fn create_with_custom_id_collision() {
 }
 
 #[test]
+fn create_with_custom_id_collides_with_done_dir_based_and_padded_issues() {
+    for existing in [
+        "issues/done/5-old.md",
+        "issues/open/5-dir/README.md",
+        "issues/open/00005-padded.md",
+    ] {
+        let dir = setup();
+        let path = dir.path().join(existing);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "---\nstatus: open\n---\n\n# Old\n").unwrap();
+        renga(&dir)
+            .args(["create", "New", "--id", "5"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("issue 5 already exists"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn create_with_custom_id_fails_when_a_directory_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = setup();
+    let hidden = dir.path().join("issues/done/x");
+    fs::create_dir_all(&hidden).unwrap();
+    fs::write(hidden.join("5-a.md"), "---\nstatus: done\n---\n\n# A\n").unwrap();
+    fs::set_permissions(&hidden, fs::Permissions::from_mode(0o000)).unwrap();
+
+    let assert = renga(&dir).args(["create", "B", "--id", "5"]).assert();
+    fs::set_permissions(&hidden, fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Run as a user other than root, who could read the directory anyway.
+    assert
+        .failure()
+        .stderr(predicate::str::contains("Permission denied"));
+    assert!(!dir.path().join("issues/open/5-b.md").exists());
+}
+
+#[test]
 fn create_with_id_zero_fails() {
     let dir = setup();
     renga(&dir)

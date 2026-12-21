@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::{
     cli::CreateArgs, commands::now_rfc3339, domain::frontmatter::set_frontmatter_field,
     domain::frontmatter::set_frontmatter_labels, domain::frontmatter::CREATED_AT,
-    domain::frontmatter::ISSUE_TYPE, domain::label::validate_label, store::find::find_issue,
+    domain::frontmatter::ISSUE_TYPE, domain::label::validate_label, store::find::find_issue_files,
     store::find::next_id, store::layout::make_slug, store::layout::validate_area_for_group_by,
     store::write::create_issue, store::Context,
 };
@@ -65,7 +65,7 @@ pub fn run(args: CreateArgs, ctx: &Context) -> Result<()> {
             if n == 0 {
                 anyhow::bail!("invalid id '{}': must be a positive integer", id);
             }
-            if find_issue(&ctx.issues_dir, &id, true)?.is_some() {
+            if !find_issue_files(&ctx.issues_dir, &id)?.is_empty() {
                 anyhow::bail!("issue {} already exists", id);
             }
             id
