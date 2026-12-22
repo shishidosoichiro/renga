@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: [found_at:0.20.0]
 created_at: 2026-12-22T18:17:51+09:00
+closed_at: 2026-12-22T20:16:18+09:00
 ---
 
 # 閉じる行が無いだけの frontmatter に「no frontmatter」と報告する

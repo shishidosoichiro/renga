@@ -1,7 +1,7 @@
 //! Reading and editing frontmatter. Every function takes the text of an
 //! issue file; the edits return the edited text.
 
-use std::{collections::HashMap, str::FromStr};
+use std::{collections::HashMap, path::Path, str::FromStr};
 
 use anyhow::{Context as _, Result};
 use serde::de::IgnoredAny;
@@ -180,6 +180,22 @@ pub(crate) fn insert_type_field(content: &str) -> Result<String> {
 pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
     let (fm, closing) = frontmatter_bounds(content)?;
     Some((fm, closing.strip_prefix("---\n").unwrap_or("")))
+}
+
+/// Like [`split_frontmatter`], but fails with the reason when there is no
+/// frontmatter to split: `content` does not start with `---\n`, or nothing
+/// closes the frontmatter. `path` is named in the error.
+pub(crate) fn require_frontmatter<'a>(path: &Path, content: &'a str) -> Result<(&'a str, &'a str)> {
+    split_frontmatter(content).with_context(|| {
+        if content.starts_with("---\n") {
+            format!(
+                "frontmatter has no closing `---` line in {}",
+                path.display()
+            )
+        } else {
+            format!("no frontmatter in {}", path.display())
+        }
+    })
 }
 
 /// The frontmatter of `content`, and the rest of `content` from its closing
@@ -498,6 +514,25 @@ mod tests {
         assert!(
             err.to_string().starts_with("frontmatter is not valid YAML"),
             "{err}"
+        );
+    }
+
+    #[test]
+    fn require_frontmatter_names_why_there_is_none() {
+        let path = Path::new("issues/open/1-t.md");
+        for (content, message) in [
+            ("# T\n", "no frontmatter in issues/open/1-t.md"),
+            (
+                "---\nstatus: open\n\n# T\n",
+                "frontmatter has no closing `---` line in issues/open/1-t.md",
+            ),
+        ] {
+            let err = require_frontmatter(path, content).unwrap_err();
+            assert_eq!(err.to_string(), message);
+        }
+        assert_eq!(
+            require_frontmatter(path, "---\na: 1\n---\n# T\n").unwrap(),
+            ("a: 1", "# T\n")
         );
     }
 

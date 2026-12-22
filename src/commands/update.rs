@@ -7,8 +7,8 @@ use serde::Deserialize;
 
 use crate::{
     cli::UpdateArgs, commands::now_rfc3339, domain::frontmatter::remove_frontmatter_field,
-    domain::frontmatter::set_frontmatter_field, domain::frontmatter::set_frontmatter_labels,
-    domain::frontmatter::set_status_and_times, domain::frontmatter::split_frontmatter,
+    domain::frontmatter::require_frontmatter, domain::frontmatter::set_frontmatter_field,
+    domain::frontmatter::set_frontmatter_labels, domain::frontmatter::set_status_and_times,
     domain::issue::replace_or_prepend_heading, domain::label::validate_label,
     domain::label::validate_label_chars, store::find::find_editable_issue,
     store::find::parse_issue, store::find::read_issue_file,
@@ -122,14 +122,12 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         content = set_frontmatter_labels(&content, &labels)?;
     }
     if let Some(new_title) = &input.title {
-        let (fm_str, body) = split_frontmatter(&content)
-            .with_context(|| format!("no frontmatter in {}", path.display()))?;
+        let (fm_str, body) = require_frontmatter(&path, &content)?;
         let new_body = replace_or_prepend_heading(body, new_title);
         content = format!("---\n{fm_str}\n---\n\n{new_body}");
     }
     if let Some(body_text) = &input.body {
-        let (fm_str, existing_body) = split_frontmatter(&content)
-            .with_context(|| format!("no frontmatter in {}", path.display()))?;
+        let (fm_str, existing_body) = require_frontmatter(&path, &content)?;
         let body_with_title = if body_text.lines().any(|l| l.starts_with("# ")) {
             body_text.clone()
         } else {

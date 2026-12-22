@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{frontmatter::split_frontmatter, yaml::from_yaml};
+use crate::domain::{frontmatter::require_frontmatter, yaml::from_yaml};
 
 /// Status of an issue.
 ///
@@ -197,8 +197,7 @@ impl Issue {
         content: &str,
         fallback_title: &str,
     ) -> Result<Self> {
-        let (fm_str, body) = split_frontmatter(content)
-            .with_context(|| format!("no frontmatter in {}", path.display()))?;
+        let (fm_str, body) = require_frontmatter(path, content)?;
         let fm: FrontmatterRaw = from_yaml(fm_str)
             .with_context(|| format!("invalid frontmatter in {}", path.display()))?;
 
@@ -224,8 +223,7 @@ impl Issue {
 /// The `status` written in the frontmatter of `content`, or `None` when the
 /// key is absent or its value is empty. `path` is named in error messages.
 pub(crate) fn frontmatter_status(path: &Path, content: &str) -> Result<Option<Status>> {
-    let (fm_str, _) = split_frontmatter(content)
-        .with_context(|| format!("no frontmatter in {}", path.display()))?;
+    let (fm_str, _) = require_frontmatter(path, content)?;
     let fm: FrontmatterRaw =
         from_yaml(fm_str).with_context(|| format!("invalid frontmatter in {}", path.display()))?;
     Ok(fm.status)

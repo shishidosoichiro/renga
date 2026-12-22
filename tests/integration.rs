@@ -3808,7 +3808,9 @@ fn update_keeps_the_body_after_a_line_that_only_starts_with_three_dashes() {
             .args(args)
             .assert()
             .failure()
-            .stderr(predicate::str::contains("no frontmatter"));
+            .stderr(predicate::str::contains(
+                "frontmatter has no closing `---` line in ",
+            ));
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
     }
 }
