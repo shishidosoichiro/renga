@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: [found_in_impl]
 created_at: 2026-12-22T18:17:51+09:00
+closed_at: 2026-12-22T19:52:35+09:00
 ---
 
 # edit_frontmatter の空の判定が ---- で始まる frontmatter も「キーが無い」とみなす

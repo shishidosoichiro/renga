@@ -25,7 +25,9 @@ fn edit_frontmatter(content: &str, edit: impl FnOnce(&yaml_edit::Mapping)) -> Re
     let Some(rest) = content.strip_prefix("---\n") else {
         return Ok(content.to_string());
     };
-    if rest.starts_with("---") {
+    // A `---` line right after the opening one: `split_frontmatter` gives
+    // `None` for it, so catch it here to report the frontmatter as empty.
+    if rest == "---" || rest.starts_with("---\n") {
         anyhow::bail!("frontmatter has no keys to edit");
     }
     let Some((fm, _)) = split_frontmatter(content) else {
@@ -447,6 +449,7 @@ mod tests {
     fn frontmatter_edits_name_why_the_frontmatter_cannot_be_edited() {
         for (content, message) in [
             ("---\n---\n\n# T\n", "frontmatter has no keys to edit"),
+            ("---\n---", "frontmatter has no keys to edit"),
             (
                 "---\nstatus: open\n\n# T\n",
                 "frontmatter has no closing `---` line",
@@ -475,6 +478,16 @@ mod tests {
         assert_eq!(
             split_frontmatter("---\na: |\n  ----\n---\n# T\n"),
             Some(("a: |\n  ----", "# T\n"))
+        );
+    }
+
+    #[test]
+    fn frontmatter_edits_read_a_leading_dash_line_as_frontmatter_content() {
+        let err = set_frontmatter_field("---\n----\nstatus: open\n---\n\n# T\n", "status", "done")
+            .unwrap_err();
+        assert!(
+            err.to_string().starts_with("frontmatter is not valid YAML"),
+            "{err}"
         );
     }
 
