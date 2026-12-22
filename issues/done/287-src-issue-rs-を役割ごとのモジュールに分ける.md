@@ -8,7 +8,6 @@ labels: []
 closed_at: 2026-12-21T11:12:50+09:00
 ---
 
-
 # src/issue.rs を domain と store の層に分ける
 
 ## 問題

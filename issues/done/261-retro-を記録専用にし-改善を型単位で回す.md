@@ -7,7 +7,6 @@ area: agent
 labels: []
 ---
 
-
 # retro を記録専用にし、改善を型単位で回す
 
 ## 問題

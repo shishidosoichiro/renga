@@ -7,7 +7,6 @@ area: agent
 labels: []
 ---
 
-
 # エージェント向けの指示を AGENTS.md に一本化し、CLAUDE.md を AGENTS.md の import だけにする
 
 ## 問題
