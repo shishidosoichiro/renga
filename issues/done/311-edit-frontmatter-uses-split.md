@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: []
 created_at: 2026-12-22T12:42:53+09:00
+closed_at: 2026-12-22T15:25:05+09:00
 ---
 
 # edit_frontmatter の区切りの探し方を split_frontmatter にそろえる

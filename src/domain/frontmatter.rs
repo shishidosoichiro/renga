@@ -28,10 +28,13 @@ fn edit_frontmatter(content: &str, edit: impl FnOnce(&yaml_edit::Mapping)) -> Re
     if rest.starts_with("---") {
         anyhow::bail!("frontmatter has no keys to edit");
     }
-    let Some(end) = rest.find("\n---\n").or_else(|| rest.find("\n---")) else {
+    let Some((fm, _)) = split_frontmatter(content) else {
         anyhow::bail!("frontmatter has no closing `---` line");
     };
-    let (fm, after) = (&rest[..end], &rest[end + 1..]);
+    // Keep the closing `---` line and everything after it exactly as written.
+    // `fm` is a prefix of `rest`, followed by the newline before the closing
+    // line (see `split_frontmatter`).
+    let after = &rest[fm.len() + 1..];
 
     // Refuse to edit frontmatter that is not valid YAML or repeats a key:
     // with a key written twice, it is unclear which one an edit should
@@ -180,6 +183,10 @@ pub(crate) fn insert_type_field(content: &str) -> Result<String> {
 /// `None` when `content` does not start with `---\n` or nothing closes the
 /// frontmatter. The closing `---` must follow a newline, so an empty
 /// frontmatter (`---\n---\n`) also gives `None`.
+///
+/// The frontmatter is a prefix of `content` after its opening `---\n`, and
+/// the newline before the closing `---` follows it directly;
+/// `edit_frontmatter` relies on this to keep the closing line as written.
 pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
     let rest = content.strip_prefix("---\n")?;
     if let Some(pos) = rest.find("\n---\n") {
@@ -434,6 +441,20 @@ mod tests {
             set_frontmatter_field("# no frontmatter\n", "status", "done").unwrap(),
             "# no frontmatter\n"
         );
+    }
+
+    #[test]
+    fn frontmatter_edits_name_why_the_frontmatter_cannot_be_edited() {
+        for (content, message) in [
+            ("---\n---\n\n# T\n", "frontmatter has no keys to edit"),
+            (
+                "---\nstatus: open\n\n# T\n",
+                "frontmatter has no closing `---` line",
+            ),
+        ] {
+            let err = set_frontmatter_field(content, "status", "done").unwrap_err();
+            assert_eq!(err.to_string(), message);
+        }
     }
 
     #[test]
