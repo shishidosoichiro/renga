@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: [found_at:0.20.0]
 created_at: 2026-12-22T19:52:49+09:00
+closed_at: 2026-12-22T20:02:01+09:00
 ---
 
 # 開きの直後に --- 行がある frontmatter を、読み込みはキーありと読み、編集は空とみなす

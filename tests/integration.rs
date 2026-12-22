@@ -2099,6 +2099,39 @@ fn validate_reports_a_status_key_nested_under_another_key_as_missing() {
 }
 
 #[test]
+fn a_dash_line_right_after_the_opening_one_closes_an_empty_frontmatter() {
+    let dir = setup();
+    fs::write(
+        dir.path().join("issues/open/1-marker.md"),
+        "---\n---\nstatus: open\n---\n\n# Marker\n",
+    )
+    .unwrap();
+    // `status: open` is body text, so `show` reads the title from the body,
+    // and validate and the frontmatter edit of `done` see no status key.
+    renga(&dir)
+        .args(["show", "1", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"title\": \"Marker\""));
+    renga(&dir)
+        .args(["validate"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("open/1-marker.md: missing status"));
+    renga(&dir)
+        .args(["done", "1"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("frontmatter has no keys to edit"));
+    renga(&dir)
+        .args(["validate"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("done/1-marker.md: missing status"))
+        .stdout(predicate::str::contains("status directory mismatch").not());
+}
+
+#[test]
 fn validate_reports_an_empty_status_as_missing_and_does_not_move_the_issue() {
     let dir = setup();
     fs::write(

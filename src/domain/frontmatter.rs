@@ -22,21 +22,12 @@ fn edit_frontmatter(content: &str, edit: impl FnOnce(&yaml_edit::Mapping)) -> Re
     if content.starts_with("---\r\n") {
         anyhow::bail!("frontmatter with CRLF line endings cannot be edited");
     }
-    let Some(rest) = content.strip_prefix("---\n") else {
+    if !content.starts_with("---\n") {
         return Ok(content.to_string());
-    };
-    // A `---` line right after the opening one: `split_frontmatter` gives
-    // `None` for it, so catch it here to report the frontmatter as empty.
-    if rest == "---" || rest.starts_with("---\n") {
-        anyhow::bail!("frontmatter has no keys to edit");
     }
-    let Some((fm, _)) = split_frontmatter(content) else {
+    let Some((fm, after)) = frontmatter_bounds(content) else {
         anyhow::bail!("frontmatter has no closing `---` line");
     };
-    // Keep the closing `---` line and everything after it exactly as written.
-    // `fm` is a prefix of `rest`, followed by the newline before the closing
-    // line (see `split_frontmatter`).
-    let after = &rest[fm.len() + 1..];
 
     // Refuse to edit frontmatter that is not valid YAML or repeats a key:
     // with a key written twice, it is unclear which one an edit should
@@ -181,22 +172,27 @@ pub(crate) fn insert_type_field(content: &str) -> Result<String> {
 /// The frontmatter starts after a `---` line at the very start of `content`
 /// and ends at the next line that is exactly `---`; the body is what
 /// follows. A closing `---` at the end of `content` with no newline after it
-/// leaves the body empty. A line that only starts with `---`, such as
+/// leaves the body empty. A `---` line right after the opening one closes an
+/// empty frontmatter (`""`). A line that only starts with `---`, such as
 /// `----` or `--- ` with a trailing space, does not close the frontmatter.
 /// `None` when `content` does not start with `---\n` or nothing closes the
-/// frontmatter. The closing `---` must follow a newline, so an empty
-/// frontmatter (`---\n---\n`) also gives `None`.
-///
-/// The frontmatter is a prefix of `content` after its opening `---\n`, and
-/// the newline before the closing `---` follows it directly;
-/// `edit_frontmatter` relies on this to keep the closing line as written.
+/// frontmatter.
 pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
+    let (fm, closing) = frontmatter_bounds(content)?;
+    Some((fm, closing.strip_prefix("---\n").unwrap_or("")))
+}
+
+/// The frontmatter of `content`, and the rest of `content` from its closing
+/// `---` line on. The rules are those of [`split_frontmatter`].
+fn frontmatter_bounds(content: &str) -> Option<(&str, &str)> {
     let rest = content.strip_prefix("---\n")?;
-    if let Some(pos) = rest.find("\n---\n") {
-        Some((&rest[..pos], &rest[pos + 5..]))
+    if rest == "---" || rest.starts_with("---\n") {
+        Some(("", rest))
+    } else if let Some(pos) = rest.find("\n---\n") {
+        Some((&rest[..pos], &rest[pos + 1..]))
     } else {
         let fm = rest.strip_suffix("\n---")?;
-        Some((fm, ""))
+        Some((fm, &rest[fm.len() + 1..]))
     }
 }
 
@@ -451,6 +447,10 @@ mod tests {
             ("---\n---\n\n# T\n", "frontmatter has no keys to edit"),
             ("---\n---", "frontmatter has no keys to edit"),
             (
+                "---\n---\nstatus: open\n---\n\n# T\n",
+                "frontmatter has no keys to edit",
+            ),
+            (
                 "---\nstatus: open\n\n# T\n",
                 "frontmatter has no closing `---` line",
             ),
@@ -467,6 +467,16 @@ mod tests {
             Some(("a: 1", "\n# T\n"))
         );
         assert_eq!(split_frontmatter("---\na: 1\n---"), Some(("a: 1", "")));
+        assert_eq!(
+            split_frontmatter("---\n---\n\n# T\n"),
+            Some(("", "\n# T\n"))
+        );
+        assert_eq!(split_frontmatter("---\n---"), Some(("", "")));
+        assert_eq!(split_frontmatter("---\n---\n"), Some(("", "")));
+        assert_eq!(
+            split_frontmatter("---\n---\nstatus: open\n---\n\n# T\n"),
+            Some(("", "status: open\n---\n\n# T\n"))
+        );
         for content in [
             "---\na: 1\n----\n\n# T\n",
             "---\na: 1\n--- x\n\n# T\n",
@@ -507,6 +517,7 @@ mod tests {
     #[test]
     fn frontmatter_has_type_is_none_for_frontmatter_without_keys() {
         assert_eq!(frontmatter_has_type("---\n# c\n---\n\n# T\n"), None);
+        assert_eq!(frontmatter_has_type("---\n---\ntype: Issue\n---\n"), None);
     }
 
     // ── status change times ──────────────────────────────────────────────────
