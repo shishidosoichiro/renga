@@ -1,10 +1,11 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: low
 area: cli
 labels: []
+closed_at: 2026-12-22T12:39:20+09:00
 ---
 
 # complete_update_shows_open_issues_and_flags を2つのテストに分割する

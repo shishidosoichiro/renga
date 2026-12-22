@@ -1236,7 +1236,7 @@ fn complete_create_priority_values_with_descriptions() {
 }
 
 #[test]
-fn complete_update_shows_open_issues_and_flags() {
+fn complete_update_shows_open_issues() {
     let dir = setup();
     renga(&dir).args(["create", "My Task"]).assert().success();
 
@@ -1245,7 +1245,16 @@ fn complete_update_shows_open_issues_and_flags() {
         .assert()
         .success()
         .stdout(predicate::str::contains("1\t"))
-        .stdout(predicate::str::contains("My Task"))
+        .stdout(predicate::str::contains("My Task"));
+}
+
+#[test]
+fn complete_update_flags() {
+    let dir = setup();
+    renga(&dir)
+        .args(["__complete", "renga", "update", ""])
+        .assert()
+        .success()
         .stdout(predicate::str::contains("--priority\tNew priority level"))
         .stdout(predicate::str::contains("--status\tNew status"))
         .stdout(predicate::str::contains(
