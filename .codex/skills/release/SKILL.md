@@ -19,10 +19,11 @@ renga の新バージョンをリリースする。バージョン番号（例: 
 3. テストがすべて通ることを確認する: `cargo test`
 4. `Cargo.toml` の `version` フィールドを新バージョンに更新する
 5. `git cliff --tag v<version> -o CHANGELOG.md` で CHANGELOG を生成する（手書き禁止）
-6. 変更内容をユーザーに確認する
-7. ユーザーの承認を得てからコミット・タグ・プッシュする:
+6. 前のタグから後に close した issue（`git log v<前の版>..HEAD --diff-filter=A --name-only --format= -- issues/done/`）のうち `found_at:` が付いたものに、`renga update <N> --add-label fixed_at:<version>` を付ける
+7. 変更内容をユーザーに確認する
+8. ユーザーの承認を得てからコミット・タグ・プッシュする:
    ```
-   git add CHANGELOG.md Cargo.toml
+   git add CHANGELOG.md Cargo.toml issues/
    git commit -m "chore(release): prepare for v<version>"
    git tag v<version>
    git push
@@ -30,13 +31,13 @@ renga の新バージョンをリリースする。バージョン番号（例: 
    ```
    - `git push` は origin（GitHub）にプッシュする
    - `git push origin v<version>` で `.github/workflows/release.yml` が起動し、GitHub リリースページにリリースノートが自動生成されるほか、`publish` ジョブが `cargo publish` を自動実行して crates.io に公開する（手動での `cargo publish` は不要。二重実行になる）
-8. install スキルを実行してローカルにインストールする
-9. 今回のリリースで対応した issue をユーザーに確認し、`renga done <N>` で close する
+9. install スキルを実行してローカルにインストールする
+10. 今回のリリースで対応した issue をユーザーに確認し、`renga done <N>` で close する。`found_at:` が付いたものには `fixed_at:<version>` も付ける
 
 ## Rules
 
 - テストが失敗したらリリースを中止する
-- ステップ7の実行前に必ずユーザーの承認を得る
+- ステップ8の実行前に必ずユーザーの承認を得る
 - CHANGELOG は必ず git-cliff で生成する。手書きしない
 - バージョンは semver に従う（破壊的変更 → major、機能追加 → minor、バグ修正 → patch）
 - 次バージョンは `Cargo.toml` の現在値だけで判断しない。最後に公開されたバージョンから `HEAD` までの user-visible change を根拠にする

@@ -4,7 +4,7 @@ schema_version: 1
 status: done
 priority: medium
 area: cli
-labels: [found_at:0.11.0, fixed_at:0.11.0]
+labels: [found_at:0.11.0, fixed_at:0.12.0]
 ---
 
 # update --milestone does not add missing frontmatter field

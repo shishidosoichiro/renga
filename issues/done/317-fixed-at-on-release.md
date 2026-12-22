@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: agent
 labels: []
 created_at: 2026-12-22T20:05:33+09:00
+closed_at: 2026-12-22T21:20:39+09:00
 ---
 
 # fixed_at をリリースのときに付ける運用にする
