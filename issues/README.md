@@ -47,6 +47,7 @@ Closed issues are moved to `done/`.
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
 | [313](open/313-no-frontmatter-message-for-unclosed.md) | open | medium | 閉じる行が無いだけの frontmatter に「no frontmatter」と報告する |
+| [315](open/315-document-marker-after-opening.md) | open | medium | 開きの直後に --- 行がある frontmatter を、読み込みはキーありと読み、編集は空とみなす |
 
 ---
 
