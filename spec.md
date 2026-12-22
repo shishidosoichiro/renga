@@ -160,7 +160,7 @@ renga reopen <ID>...
 renga list [--status open|pending|in-progress|done|unknown] [--area <area>] [--label <label>]... [--not-label <label>]... [--milestone <milestone>] [--assignee <assignee>] [--json | --count]
 renga show <ID> [--json]
 renga edit <ID>
-renga update <ID> [<title>] [--priority high|medium|low] [--area <area>] [--status open|pending|in-progress] [--milestone <milestone>] [--assignee <assignee>] [--label <label>]... [--add-label <label>]... [--remove-label <label>]... [--body <text|->]
+renga update <ID> [<title>] [--priority high|medium|low] [--area <area>] [--status open|pending|in-progress] [--milestone <milestone>] [--assignee <assignee>] [--label <label>]... [--add-label <label>]... [--remove-label <label>]... [--body <text|->] [--append <text|->]
 renga update <ID> --dir=true|false
 renga update <ID> --json
 renga info
@@ -186,8 +186,13 @@ renga edits frontmatter as YAML, not as lines of text. A field may be written in
 
 `renga update <ID> --json` reads one JSON object from stdin. Supported fields
 are `title`, `priority`, `area`, `status`, `milestone`, `assignee`, `labels`,
-`add_labels`, `remove_labels`, and `body`. It cannot be combined with positional
+`add_labels`, `remove_labels`, `body`, and `append`. It cannot be combined with positional
 or field flags; `<ID>` remains the issue selector.
+
+`--body` replaces the body. `--append` adds text to the end of the file instead,
+after one blank line, and leaves the frontmatter and the existing body unchanged.
+Newlines at the start and end of the text are dropped. Text that holds only
+whitespace is rejected. `--body` and `--append` cannot be combined.
 
 Passing an empty string to `--milestone` or `--assignee` removes the field from
 frontmatter entirely (e.g. `renga update 1 --assignee ''`).

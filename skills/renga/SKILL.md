@@ -37,11 +37,11 @@ These rules apply whenever an AI agent works with renga issues.
 - Run `renga in-progress <ID>` to mark the issue as in-progress. Do this before writing any code or making changes — not after.
 
 **During work**
-- When you make a decision or discover a constraint that is not obvious from the issue title, append it to the issue body under a `## Notes` section using `--body` on create or by editing the file directly.
+- When you make a decision or discover a constraint that is not obvious from the issue title, add it to the issue body with `renga update <ID> --append '<text>'` (or with `--body` on create). Do not rewrite the whole body to add a note.
 - Do not delete issue files. Use `renga pending` or `renga done` instead.
 
 **When blocked**
-- If you cannot proceed, run `renga pending <ID>` and append the reason under `## Notes` in the issue body.
+- If you cannot proceed, run `renga pending <ID>` and add the reason to the issue body with `renga update <ID> --append '<text>'`.
 - Do not leave the issue as `open` when you are unable to complete it.
 
 **After completing work**
@@ -168,7 +168,7 @@ Opens the issue file in `$EDITOR`. For human use only — AI agents cannot inter
 ## update
 
 ```
-renga update <ID> [<title>] [--priority high|medium|low] [--area <area>] [--status open|pending|in-progress] [--milestone <milestone>] [--label <label>]... [--add-label <label>]... [--remove-label <label>]... [--body <text|->]
+renga update <ID> [<title>] [--priority high|medium|low] [--area <area>] [--status open|pending|in-progress] [--milestone <milestone>] [--label <label>]... [--add-label <label>]... [--remove-label <label>]... [--body <text|->] [--append <text|->]
 renga update <ID> --dir=true|false
 renga update <ID> --json
 ```
@@ -178,11 +178,12 @@ Updates issue fields without opening an editor. Designed for AI agents and scrip
 - `<title>`: Optional positional argument. Updates the `# Heading` line in the body.
 - `--body`: Replaces the body. If the new body has no `# Heading`, the existing title is automatically preserved.
 - `--body -` reads the new body from stdin, allowing the agent to pipe modified content
+- `--append`: Adds text to the end of the body after a blank line, so you do not need to read or rewrite the existing body. Use it to record decisions and progress. `--append -` reads the text from stdin. Cannot be combined with `--body`
 - `--label` is repeatable and **replaces** all existing labels. A label must not end with `*`; an existing one can still be removed with `--remove-label`
 - `--add-label` adds a label without removing others (repeatable, deduplicates automatically)
 - `--remove-label` removes a specific label (repeatable)
 - `--dir` converts the issue between layouts. `--dir=true` expands a flat `N-slug.md` file into a `N-slug/README.md` directory; `--dir=false` collapses it back (fails if the directory holds files other than `README.md`)
-- `--json` reads one JSON object from stdin. Supported fields are `title`, `priority`, `area`, `status`, `milestone`, `labels`, `add_labels`, `remove_labels`, and `body`. Do not combine with field arguments.
+- `--json` reads one JSON object from stdin. Supported fields are `title`, `priority`, `area`, `status`, `milestone`, `labels`, `add_labels`, `remove_labels`, `body`, and `append`. Do not combine with field arguments.
 - Multiple flags can be combined in one call
 
 ---

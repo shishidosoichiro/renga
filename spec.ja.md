@@ -160,7 +160,7 @@ renga reopen <ID>...
 renga list [--status open|pending|in-progress|done|unknown] [--area <area>] [--label <label>]... [--not-label <label>]... [--milestone <milestone>] [--assignee <assignee>] [--json | --count]
 renga show <ID> [--json]
 renga edit <ID>
-renga update <ID> [<title>] [--priority high|medium|low] [--area <area>] [--status open|pending|in-progress] [--milestone <milestone>] [--assignee <assignee>] [--label <label>]... [--add-label <label>]... [--remove-label <label>]... [--body <text|->]
+renga update <ID> [<title>] [--priority high|medium|low] [--area <area>] [--status open|pending|in-progress] [--milestone <milestone>] [--assignee <assignee>] [--label <label>]... [--add-label <label>]... [--remove-label <label>]... [--body <text|->] [--append <text|->]
 renga update <ID> --dir=true|false
 renga update <ID> --json
 renga info
@@ -186,8 +186,10 @@ positional 引数やフィールド指定フラグとは併用できない。
 
 `renga update <ID> --json` は標準入力から 1 つの JSON object を読む。対応フィールドは
 `title`、`priority`、`area`、`status`、`milestone`、`assignee`、`labels`、`add_labels`、
-`remove_labels`、`body`。positional 引数やフィールド指定フラグとは併用できず、
+`remove_labels`、`body`、`append`。positional 引数やフィールド指定フラグとは併用できず、
 `<ID>` は更新対象の指定として残る。
+
+`--body` は本文を置き換える。`--append` は、ファイルの末尾に空行を1つ挟んでテキストを足す。frontmatter と既存の本文は変えない。テキストの先頭と末尾の改行は除く。空白だけのテキストは拒否する。`--body` と `--append` は併用できない。
 
 `--milestone` または `--assignee` に空文字列を渡すと、そのフィールドを frontmatter から削除する（例: `renga update 1 --assignee ''`）。
 

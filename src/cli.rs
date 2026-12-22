@@ -267,6 +267,9 @@ pub struct UpdateArgs {
     /// Replace body text. Use `-` to read from stdin.
     #[arg(long)]
     pub body: Option<String>,
+    /// Append text to the end of the body, after a blank line. Use `-` to read from stdin.
+    #[arg(long, conflicts_with = "body")]
+    pub append: Option<String>,
     /// Convert issue storage format.
     ///
     /// `--dir=true` expands a flat-file issue to a directory (`N-title/README.md`).

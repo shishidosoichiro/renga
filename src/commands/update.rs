@@ -32,6 +32,7 @@ struct UpdateJsonInput {
     #[serde(default)]
     remove_labels: Vec<String>,
     body: Option<String>,
+    append: Option<String>,
 }
 
 struct UpdateInput {
@@ -46,6 +47,7 @@ struct UpdateInput {
     add_labels: Vec<String>,
     remove_labels: Vec<String>,
     body: Option<String>,
+    append: Option<String>,
     dir: Option<bool>,
 }
 
@@ -143,6 +145,9 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         };
         content = format!("---\n{fm_str}\n---\n\n{body_with_title}\n");
     }
+    if let Some(text) = &input.append {
+        content = append_to_body(&content, text);
+    }
 
     // Always relocate to the canonical (area, status) directory. This is a
     // no-op write-in-place when the issue is already there, and also
@@ -178,20 +183,13 @@ fn read_input(args: UpdateArgs) -> Result<UpdateInput> {
             add_labels: json.add_labels,
             remove_labels: json.remove_labels,
             body: json.body,
+            append: json.append,
             dir: None,
         });
     }
 
-    let body = match args.body.as_deref() {
-        Some("-") => {
-            let mut buf = String::new();
-            std::io::stdin()
-                .read_to_string(&mut buf)
-                .context("failed to read body from stdin")?;
-            Some(buf)
-        }
-        other => other.map(|s| s.to_string()),
-    };
+    let body = read_text_arg(args.body, "body")?;
+    let append = read_text_arg(args.append, "appended text")?;
 
     Ok(UpdateInput {
         id: args.id,
@@ -213,8 +211,36 @@ fn read_input(args: UpdateArgs) -> Result<UpdateInput> {
         add_labels: args.add_label,
         remove_labels: args.remove_label,
         body,
+        append,
         dir: args.dir,
     })
+}
+
+/// Returns the value of a text argument, reading it from stdin when it is `-`.
+fn read_text_arg(arg: Option<String>, what: &str) -> Result<Option<String>> {
+    match arg.as_deref() {
+        Some("-") => {
+            let mut buf = String::new();
+            std::io::stdin()
+                .read_to_string(&mut buf)
+                .with_context(|| format!("failed to read {what} from stdin"))?;
+            Ok(Some(buf))
+        }
+        _ => Ok(arg),
+    }
+}
+
+/// Appends `text` to the end of `content`, after one blank line.
+///
+/// Leading and trailing newlines of `text` and trailing newlines of `content`
+/// are dropped, so repeated appends stay one blank line apart. Everything
+/// before the end of `content` is kept byte for byte.
+fn append_to_body(content: &str, text: &str) -> String {
+    format!(
+        "{}\n\n{}\n",
+        content.trim_end_matches('\n'),
+        text.trim_matches('\n')
+    )
 }
 
 fn ensure_no_cli_fields_with_json(args: &UpdateArgs) -> Result<()> {
@@ -228,6 +254,7 @@ fn ensure_no_cli_fields_with_json(args: &UpdateArgs) -> Result<()> {
         || !args.add_label.is_empty()
         || !args.remove_label.is_empty()
         || args.body.is_some()
+        || args.append.is_some()
         || args.dir.is_some()
     {
         anyhow::bail!("--json cannot be combined with update field arguments");
@@ -246,6 +273,7 @@ fn ensure_no_other_fields_with_dir(input: &UpdateInput) -> Result<()> {
         || !input.add_labels.is_empty()
         || !input.remove_labels.is_empty()
         || input.body.is_some()
+        || input.append.is_some()
     {
         anyhow::bail!("--dir cannot be combined with other update fields");
     }
@@ -288,5 +316,50 @@ fn validate_input(input: &UpdateInput, group_by: &[String]) -> Result<()> {
     if let Some(area) = &input.area {
         validate_area_for_group_by(area, group_by)?;
     }
+    if let Some(text) = &input.append {
+        if input.body.is_some() {
+            anyhow::bail!("body and append cannot be combined");
+        }
+        if text.trim().is_empty() {
+            anyhow::bail!("nothing to append");
+        }
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn append_to_body_adds_text_after_one_blank_line() {
+        assert_eq!(
+            append_to_body("---\na: 1\n---\n\n# T\n\nbody\n", "more"),
+            "---\na: 1\n---\n\n# T\n\nbody\n\nmore\n"
+        );
+    }
+
+    #[test]
+    fn append_to_body_after_a_frontmatter_with_no_body() {
+        assert_eq!(
+            append_to_body("---\na: 1\n---\n", "more"),
+            "---\na: 1\n---\n\nmore\n"
+        );
+    }
+
+    #[test]
+    fn append_to_body_drops_extra_newlines_around_the_join() {
+        assert_eq!(
+            append_to_body("---\na: 1\n---\n\nbody\n\n\n", "\n\nmore\n\n"),
+            "---\na: 1\n---\n\nbody\n\nmore\n"
+        );
+    }
+
+    #[test]
+    fn append_to_body_keeps_inner_blank_lines_and_headings_of_the_text() {
+        assert_eq!(
+            append_to_body("---\na: 1\n---\n\nbody", "# Log\n\nline"),
+            "---\na: 1\n---\n\nbody\n\n# Log\n\nline\n"
+        );
+    }
 }

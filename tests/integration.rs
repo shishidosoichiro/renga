@@ -1259,7 +1259,8 @@ fn complete_update_flags() {
         .stdout(predicate::str::contains("--status\tNew status"))
         .stdout(predicate::str::contains(
             "--json\tRead fields to update as JSON from stdin",
-        ));
+        ))
+        .stdout(predicate::str::contains("--append\tAppend text to the end"));
 }
 
 #[test]
@@ -2302,6 +2303,151 @@ fn update_body() {
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
     assert!(content.contains("new body text"));
+}
+
+#[test]
+fn update_append_adds_text_after_the_body_and_keeps_the_rest() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "Task", "--body", "first"])
+        .assert()
+        .success();
+    let path = dir.path().join("issues/open/1-task.md");
+    let before = fs::read_to_string(&path).unwrap();
+    renga(&dir)
+        .args(["update", "1", "--append", "second"])
+        .assert()
+        .success();
+    renga(&dir)
+        .args(["update", "1", "--append", "third"])
+        .assert()
+        .success();
+    let after = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        after,
+        format!("{}\n\nsecond\n\nthird\n", before.trim_end_matches('\n'))
+    );
+}
+
+#[test]
+fn update_append_reads_stdin() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--append", "-"])
+        .write_stdin("from stdin\n")
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
+    assert!(content.ends_with("# Task\n\nfrom stdin\n"), "{content}");
+}
+
+#[test]
+fn update_append_cannot_be_combined_with_body() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--body", "x", "--append", "y"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("cannot be used with"));
+}
+
+#[test]
+fn update_append_rejects_blank_text_and_keeps_the_file() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    let path = dir.path().join("issues/open/1-task.md");
+    let before = fs::read_to_string(&path).unwrap();
+    renga(&dir)
+        .args(["update", "1", "--append", " \n\n"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("nothing to append"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), before);
+}
+
+#[test]
+fn update_json_append() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--json"])
+        .write_stdin(r#"{"append":"log entry"}"#)
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
+    assert!(content.ends_with("# Task\n\nlog entry\n"), "{content}");
+}
+
+#[test]
+fn update_json_rejects_body_with_append() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--json"])
+        .write_stdin(r#"{"body":"x","append":"y"}"#)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "body and append cannot be combined",
+        ));
+}
+
+#[test]
+fn update_append_goes_last_after_other_fields() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "Task", "--body", "first"])
+        .assert()
+        .success();
+    renga(&dir)
+        .args([
+            "update", "1", "New", "--status", "pending", "--append", "log",
+        ])
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/pending/1-task.md")).unwrap();
+    assert!(content.contains("status: pending"), "{content}");
+    assert!(content.ends_with("# New\n\nfirst\n\nlog\n"), "{content}");
+}
+
+#[test]
+fn update_append_writes_to_a_directory_issue() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "Task", "--dir=true"])
+        .assert()
+        .success();
+    renga(&dir)
+        .args(["update", "1", "--append", "log"])
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/open/1-task/README.md")).unwrap();
+    assert!(content.ends_with("# Task\n\nlog\n"), "{content}");
+}
+
+#[test]
+fn update_append_cannot_be_combined_with_json() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--json", "--append", "y"])
+        .write_stdin("{}")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--json cannot be combined"));
+}
+
+#[test]
+fn update_append_cannot_be_combined_with_dir() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--dir=true", "--append", "y"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--dir cannot be combined"));
 }
 
 #[test]

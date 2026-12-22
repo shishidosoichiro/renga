@@ -127,7 +127,7 @@ cargo install renga
 | `renga list [--status open\|pending\|in-progress\|done\|unknown] [--area <area>] [--label <label>]... [--not-label <label>]... [--milestone <milestone>] [--assignee <assignee>] [--json \| --count]` | List issues (`--label` repeats as AND; a trailing `*` matches by prefix; `--count` prints only the number) |
 | `renga show <ID> [--json]` | Show issue details |
 | `renga edit <ID>` | Open issue in `$EDITOR` (human) |
-| `renga update <ID> [<title>] [--priority ...] [--area ...] [--status ...] [--milestone ...] [--assignee ...] [--label ...]... [--add-label ...]... [--remove-label ...]... [--body <text\|->]` | Update issue fields (AI/scripts) |
+| `renga update <ID> [<title>] [--priority ...] [--area ...] [--status ...] [--milestone ...] [--assignee ...] [--label ...]... [--add-label ...]... [--remove-label ...]... [--body <text\|->] [--append <text\|->]` | Update issue fields (AI/scripts) |
 | `renga update <ID> --dir=true\|false` | Convert issue between flat-file and directory layout |
 | `renga update <ID> --json` | Update issue fields from a JSON object on stdin |
 | `renga info` | Show project root, issues directory, config location, and current settings |

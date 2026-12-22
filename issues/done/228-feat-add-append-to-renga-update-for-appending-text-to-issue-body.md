@@ -1,10 +1,11 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: cli
 labels: []
+closed_at: 2026-12-22T23:09:09+09:00
 ---
 
 # feat: add --append to renga update for appending text to issue body

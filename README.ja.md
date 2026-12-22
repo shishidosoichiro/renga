@@ -127,7 +127,7 @@ cargo install renga
 | `renga list [--status open\|pending\|in-progress\|done\|unknown] [--area <area>] [--label <label>]... [--not-label <label>]... [--milestone <milestone>] [--assignee <assignee>] [--json \| --count]` | issue 一覧を表示する（`--label` の繰り返しは AND、末尾の `*` は前方一致、`--count` は件数だけを出す） |
 | `renga show <ID> [--json]` | issue の詳細を表示する |
 | `renga edit <ID>` | `$EDITOR` で issue を開く（人間向け） |
-| `renga update <ID> [<タイトル>] [--priority ...] [--area ...] [--status ...] [--milestone ...] [--assignee ...] [--label ...]... [--add-label ...]... [--remove-label ...]... [--body <テキスト\|->]` | issue のフィールドを更新する（AI・スクリプト向け） |
+| `renga update <ID> [<タイトル>] [--priority ...] [--area ...] [--status ...] [--milestone ...] [--assignee ...] [--label ...]... [--add-label ...]... [--remove-label ...]... [--body <テキスト\|->] [--append <テキスト\|->]` | issue のフィールドを更新する（AI・スクリプト向け） |
 | `renga update <ID> --dir=true\|false` | issue をフラットファイルとディレクトリ形式の間で変換する |
 | `renga update <ID> --json` | 標準入力の JSON object から issue のフィールドを更新する |
 | `renga info` | プロジェクトルート・issues ディレクトリ・設定ファイルの場所と現在の設定を表示する |
