@@ -23,6 +23,7 @@ Closed issues are moved to `done/`.
 | [299](open/299-improve-unverified-premise.md) | open | high | improve: unverified-premise |
 | [302](open/302-retro-architecture-md-とは何かを原典で確かめずに-layers-節を書.md) | open | medium | retro: ARCHITECTURE.md とは何かを原典で確かめずに Layers 節を書いた |
 | [303](open/303-improve-unread-source.md) | open | high | improve: unread-source |
+| [316](open/316-retro-fixed-at-released-version.md) | open | medium | retro: fixed_at に見つけた版（リリース済みの 0.20.0）を付けた |
 
 ---
 
