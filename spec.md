@@ -52,6 +52,8 @@ Use `renga update <ID> --dir=true` to expand a flat file to a directory, and `--
 
 ## Frontmatter
 
+The frontmatter starts with a `---` line at the very start of the file and ends at the next line that is exactly `---`. A line that only starts with `---`, such as `----`, does not end it.
+
 ```markdown
 ---
 type: Issue                 # optional (absent in files created before this field was introduced)

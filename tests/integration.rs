@@ -3762,6 +3762,25 @@ fn update_refuses_unparseable_frontmatter_and_leaves_the_file() {
 }
 
 #[test]
+fn update_keeps_the_body_after_a_line_that_only_starts_with_three_dashes() {
+    let dir = setup();
+    let original = "---\nstatus: open\n----\n\n# Old\n\nbody text\n";
+    let path = dir.path().join("issues/open/1-dashes.md");
+    fs::write(&path, original).unwrap();
+    for args in [
+        &["update", "1", "New"][..],
+        &["update", "1", "--body", "new"],
+    ] {
+        renga(&dir)
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("no frontmatter"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    }
+}
+
+#[test]
 fn done_warns_and_keeps_a_crlf_file_unchanged() {
     let dir = setup();
     let original = "---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n";

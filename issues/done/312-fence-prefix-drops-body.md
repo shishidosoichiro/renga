@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
-labels: [found_at:0.20.0]
+labels: [found_at:0.20.0, fixed_at:0.20.0]
 created_at: 2026-12-22T15:25:20+09:00
+closed_at: 2026-12-22T15:33:15+09:00
 ---
 
 # update でタイトルや本文を変えると、---- の行で閉じた frontmatter の後ろの本文が消える

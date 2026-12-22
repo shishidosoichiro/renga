@@ -177,9 +177,10 @@ pub(crate) fn insert_type_field(content: &str) -> Result<String> {
 /// Split `content` into its frontmatter and its body.
 ///
 /// The frontmatter starts after a `---` line at the very start of `content`
-/// and ends at the next `---` line; the body is what follows. When no full
-/// `---` line follows, the frontmatter ends at the first `\n---` and the
-/// body is empty, which covers a closing `---` with no newline after it.
+/// and ends at the next line that is exactly `---`; the body is what
+/// follows. A closing `---` at the end of `content` with no newline after it
+/// leaves the body empty. A line that only starts with `---`, such as
+/// `----` or `--- ` with a trailing space, does not close the frontmatter.
 /// `None` when `content` does not start with `---\n` or nothing closes the
 /// frontmatter. The closing `---` must follow a newline, so an empty
 /// frontmatter (`---\n---\n`) also gives `None`.
@@ -191,10 +192,9 @@ pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
     let rest = content.strip_prefix("---\n")?;
     if let Some(pos) = rest.find("\n---\n") {
         Some((&rest[..pos], &rest[pos + 5..]))
-    } else if let Some(pos) = rest.find("\n---") {
-        Some((&rest[..pos], ""))
     } else {
-        None
+        let fm = rest.strip_suffix("\n---")?;
+        Some((fm, ""))
     }
 }
 
@@ -455,6 +455,34 @@ mod tests {
             let err = set_frontmatter_field(content, "status", "done").unwrap_err();
             assert_eq!(err.to_string(), message);
         }
+    }
+
+    #[test]
+    fn split_frontmatter_closes_only_at_a_line_that_is_exactly_three_dashes() {
+        assert_eq!(
+            split_frontmatter("---\na: 1\n---\n\n# T\n"),
+            Some(("a: 1", "\n# T\n"))
+        );
+        assert_eq!(split_frontmatter("---\na: 1\n---"), Some(("a: 1", "")));
+        for content in [
+            "---\na: 1\n----\n\n# T\n",
+            "---\na: 1\n--- x\n\n# T\n",
+            "---\na: 1\n--- \n\n# T\n",
+            "---\na: 1\n----",
+        ] {
+            assert_eq!(split_frontmatter(content), None, "{content:?}");
+        }
+        assert_eq!(
+            split_frontmatter("---\na: |\n  ----\n---\n# T\n"),
+            Some(("a: |\n  ----", "# T\n"))
+        );
+    }
+
+    #[test]
+    fn frontmatter_edits_refuse_a_closing_line_that_only_starts_with_three_dashes() {
+        let err = set_frontmatter_field("---\nstatus: open\n----\n\n# T\n", "status", "done")
+            .unwrap_err();
+        assert_eq!(err.to_string(), "frontmatter has no closing `---` line");
     }
 
     #[test]
