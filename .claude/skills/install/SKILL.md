@@ -16,7 +16,7 @@ argument-hint: ""
 
 **B. ローカルビルドからインストール（開発中の動作確認用）**
 - 現在のソースコードをビルドしてインストールする場合に使う
-- `/usr/local/bin` と `~/.cargo/bin` の両方にコピーする
+- コマンド: `cargo install --path .`（A と同じ `~/.cargo/bin` を置き換える）
 
 ## Steps（A: crates.io からインストール）
 
@@ -27,10 +27,8 @@ argument-hint: ""
 ## Steps（B: ローカルビルドからインストール）
 
 1. ユーザーに「ローカルビルドからインストール」を確認する
-2. `cargo build --release` を実行する
-3. `target/release/renga` を `/usr/local/bin/renga` にコピーする
-4. `target/release/renga` を `~/.cargo/bin/renga` にコピーする
-5. `renga --version` で確認する
+2. `cargo install --path .` を実行する
+3. `renga --version` で確認する
 
 ## Rules
 

@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: agent
 labels: []
 created_at: 2026-12-22T09:27:27+09:00
+closed_at: 2026-12-22T10:21:44+09:00
 ---
 
 # /install のローカルビルドで /usr/local/bin にコピーしない
