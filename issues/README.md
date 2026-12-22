@@ -46,6 +46,7 @@ Closed issues are moved to `done/`.
 | [256](open/256-core-no-bulk-path-repairs-the-area-layout-that-renga-itself-created.md) | open | medium | core: no bulk path repairs the area layout that renga itself created |
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
+| [312](open/312-fence-prefix-drops-body.md) | open | medium | update でタイトルや本文を変えると、---- の行で閉じた frontmatter の後ろの本文が消える |
 
 ---
 
