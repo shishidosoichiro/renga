@@ -1,10 +1,11 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: []
+closed_at: 2026-12-22T12:42:53+09:00
 ---
 
 # frontmatter の読み書きを YAML の構文木にそろえる
@@ -32,3 +33,13 @@ frontmatter の扱いが、いくつかの流儀に分かれている。
 
 - #285（reopen が辿る順番に頼っている件）は YAML ではないが、同じく「暗黙の前提」を減らす作業として近い
 
+
+## 結論（2026-12-22）
+
+子作業は終わったので close する。
+
+1. #274: 読み込みは serde-saphyr に移した
+2. #275: `validate` は status を YAML として判定する
+3. `update` のタイトル・本文の書き換えは、構文木に移さない。frontmatter の部分を一文字も変えずに書き戻し、本文だけを組み立て直すからである。区切りの探し方も、読み込み・編集・`update` で同じ規則なので、経路によって読める・読めないがずれることはない
+
+`edit_frontmatter` が区切りの探し方を `split_frontmatter` を使わずに自前で持っている件は、#311 に分けた。
