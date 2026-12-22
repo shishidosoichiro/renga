@@ -2451,6 +2451,35 @@ fn update_append_cannot_be_combined_with_dir() {
 }
 
 #[test]
+fn update_title_keeps_one_blank_line_before_the_heading() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "A", "--body", "b"])
+        .assert()
+        .success();
+    for title in ["B", "C"] {
+        renga(&dir).args(["update", "1", title]).assert().success();
+    }
+    let content = fs::read_to_string(dir.path().join("issues/open/1-a.md")).unwrap();
+    assert!(content.ends_with("\n---\n\n# C\n\nb\n"), "{content}");
+}
+
+#[test]
+fn update_title_without_a_heading_writes_one_blank_line_on_each_side() {
+    let dir = setup();
+    renga(&dir).args(["create", "A"]).assert().success();
+    let path = dir.path().join("issues/open/1-a.md");
+    let content = fs::read_to_string(&path).unwrap();
+    let (fm, _) = content.rsplit_once("\n---\n").unwrap();
+    fs::write(&path, format!("{fm}\n---\n\n\n\nno heading\n")).unwrap();
+    renga(&dir).args(["update", "1", "T"]).assert().success();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        format!("{fm}\n---\n\n# T\n\nno heading\n")
+    );
+}
+
+#[test]
 fn update_title_positional() {
     let dir = setup();
     renga(&dir).args(["create", "Old Title"]).assert().success();

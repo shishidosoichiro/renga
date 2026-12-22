@@ -125,7 +125,10 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
     }
     if let Some(new_title) = &input.title {
         let (fm_str, body) = require_frontmatter(&path, &content)?;
-        let new_body = replace_or_prepend_heading(body, new_title);
+        // The body starts with the blank line(s) after the closing `---`. Drop
+        // them so exactly one blank line is written back, instead of one more
+        // on every rename.
+        let new_body = replace_or_prepend_heading(body.trim_start_matches('\n'), new_title);
         content = format!("---\n{fm_str}\n---\n\n{new_body}");
     }
     if let Some(body_text) = &input.body {
