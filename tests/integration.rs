@@ -3816,6 +3816,23 @@ fn update_keeps_the_body_after_a_line_that_only_starts_with_three_dashes() {
 }
 
 #[test]
+fn update_says_a_crlf_file_cannot_be_read() {
+    let dir = setup();
+    let original = "---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n";
+    let path = dir.path().join("issues/open/1-crlf.md");
+    fs::write(&path, original).unwrap();
+    renga(&dir)
+        .args(["update", "1", "--priority", "high"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "frontmatter with CRLF line endings cannot be read in ",
+        ))
+        .stderr(predicate::str::contains("1-crlf.md"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+}
+
+#[test]
 fn done_warns_and_keeps_a_crlf_file_unchanged() {
     let dir = setup();
     let original = "---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n";

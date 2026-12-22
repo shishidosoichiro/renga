@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: core
 labels: [found_at:0.20.0]
 created_at: 2026-12-22T20:16:46+09:00
+closed_at: 2026-12-22T20:40:11+09:00
 ---
 
 # CRLF の frontmatter を読むと「no frontmatter」と報告する

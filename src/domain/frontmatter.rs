@@ -184,12 +184,18 @@ pub(crate) fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
 
 /// Like [`split_frontmatter`], but fails with the reason when there is no
 /// frontmatter to split: `content` does not start with `---\n`, or nothing
-/// closes the frontmatter. `path` is named in the error.
+/// closes the frontmatter. When the file uses CRLF line endings, the error
+/// says so. `path` is named in the error.
 pub(crate) fn require_frontmatter<'a>(path: &Path, content: &'a str) -> Result<(&'a str, &'a str)> {
     split_frontmatter(content).with_context(|| {
         if content.starts_with("---\n") {
             format!(
                 "frontmatter has no closing `---` line in {}",
+                path.display()
+            )
+        } else if content.starts_with("---\r\n") {
+            format!(
+                "frontmatter with CRLF line endings cannot be read in {}",
                 path.display()
             )
         } else {
@@ -522,6 +528,10 @@ mod tests {
         let path = Path::new("issues/open/1-t.md");
         for (content, message) in [
             ("# T\n", "no frontmatter in issues/open/1-t.md"),
+            (
+                "---\r\nstatus: open\r\n---\r\n",
+                "frontmatter with CRLF line endings cannot be read in issues/open/1-t.md",
+            ),
             (
                 "---\nstatus: open\n\n# T\n",
                 "frontmatter has no closing `---` line in issues/open/1-t.md",

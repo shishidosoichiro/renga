@@ -48,7 +48,6 @@ Closed issues are moved to `done/`.
 | [256](open/256-core-no-bulk-path-repairs-the-area-layout-that-renga-itself-created.md) | open | medium | core: no bulk path repairs the area layout that renga itself created |
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
-| [318](open/318-crlf-reported-as-no-frontmatter.md) | open | medium | CRLF の frontmatter を読むと「no frontmatter」と報告する |
 
 ---
 
