@@ -264,7 +264,7 @@ pub struct UpdateArgs {
     /// Remove a label (repeatable).
     #[arg(long)]
     pub remove_label: Vec<String>,
-    /// Replace body text. Use `-` to read from stdin.
+    /// Replace body text. Use `-` to read from stdin. A `# ` heading line in it becomes the title.
     #[arg(long)]
     pub body: Option<String>,
     /// Append text to the end of the body, after a blank line. Use `-` to read from stdin.

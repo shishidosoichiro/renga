@@ -33,7 +33,6 @@ Closed issues are moved to `done/`.
 |---|---|---|---|
 | [87](open/87-renga-next-priority-area-issue.md) | open | medium | renga next — priority・area から次に着手すべき issue を返す（AI のトークン節約） |
 | [153](open/153-clap-complete-unstable-dynamic.md) | open | low | clap_complete unstable-dynamic が stable になったら __complete と手書きシェルスクリプトを置き換えを検討する |
-| [320](open/320-タイトルと見出しを含む-body-を一緒に渡すと-タイトルが黙.md) | open | medium | タイトルと見出しを含む --body を一緒に渡すと、タイトルが黙って捨てられる |
 
 ---
 

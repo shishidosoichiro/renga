@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: medium
 area: cli
 labels: [found_at:0.20.0]
 created_at: 2026-12-22T23:42:06+09:00
+closed_at: 2026-12-22T23:49:19+09:00
 ---
 
 # タイトルと見出しを含む --body を一緒に渡すと、タイトルが黙って捨てられる

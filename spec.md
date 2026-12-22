@@ -189,8 +189,11 @@ are `title`, `priority`, `area`, `status`, `milestone`, `assignee`, `labels`,
 `add_labels`, `remove_labels`, `body`, and `append`. It cannot be combined with positional
 or field flags; `<ID>` remains the issue selector.
 
-`--body` replaces the body. `--append` adds text to the end of the file instead,
-after one blank line, and leaves the frontmatter and the existing body unchanged.
+`--body` replaces the body. If the new body has a `# ` heading line, that heading
+becomes the title, and a title (the positional argument or the JSON `title`
+field) cannot be passed with it. `--append` adds text to the end of the file
+instead, after one blank line, and leaves the frontmatter and the existing body
+unchanged.
 Newlines at the start and end of the text are dropped. Text that holds only
 whitespace is rejected. `--body` and `--append` cannot be combined.
 

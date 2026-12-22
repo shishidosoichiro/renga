@@ -2480,6 +2480,43 @@ fn update_title_without_a_heading_writes_one_blank_line_on_each_side() {
 }
 
 #[test]
+fn update_rejects_a_title_with_a_body_that_has_its_own_heading() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    let path = dir.path().join("issues/open/1-task.md");
+    let before = fs::read_to_string(&path).unwrap();
+    renga(&dir)
+        .args(["update", "1", "G", "--body", "# H\n\nzz"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "a title cannot be combined with a body that has its own `# ` heading",
+        ));
+    renga(&dir)
+        .args(["update", "1", "--json"])
+        .write_stdin(r##"{"title":"G","body":"# H\n\nzz"}"##)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("a title cannot be combined"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), before);
+}
+
+#[test]
+fn update_accepts_a_title_with_a_body_that_has_only_a_subheading() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "New", "--body", "## Sub\n\nx"])
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
+    assert!(
+        content.ends_with("---\n\n# New\n\n## Sub\n\nx\n"),
+        "{content}"
+    );
+}
+
+#[test]
 fn update_title_positional() {
     let dir = setup();
     renga(&dir).args(["create", "Old Title"]).assert().success();

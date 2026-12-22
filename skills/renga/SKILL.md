@@ -176,7 +176,7 @@ renga update <ID> --json
 Updates issue fields without opening an editor. Designed for AI agents and scripts.
 
 - `<title>`: Optional positional argument. Updates the `# Heading` line in the body.
-- `--body`: Replaces the body. If the new body has no `# Heading`, the existing title is automatically preserved.
+- `--body`: Replaces the body. If the new body has no `# Heading`, the existing title is automatically preserved. If it has one, do not pass a `<title>` too; renga rejects the combination.
 - `--body -` reads the new body from stdin, allowing the agent to pipe modified content
 - `--append`: Adds text to the end of the body after a blank line, so you do not need to read or rewrite the existing body. Use it to record decisions and progress. `--append -` reads the text from stdin. Cannot be combined with `--body`
 - `--label` is repeatable and **replaces** all existing labels. A label must not end with `*`; an existing one can still be removed with `--remove-label`

@@ -133,7 +133,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
     }
     if let Some(body_text) = &input.body {
         let (fm_str, existing_body) = require_frontmatter(&path, &content)?;
-        let body_with_title = if body_text.lines().any(|l| l.starts_with("# ")) {
+        let body_with_title = if has_heading(body_text) {
             body_text.clone()
         } else {
             let existing_heading = existing_body
@@ -217,6 +217,11 @@ fn read_input(args: UpdateArgs) -> Result<UpdateInput> {
         append,
         dir: args.dir,
     })
+}
+
+/// Whether `body` has a `# ` heading line, which `--body` uses as the title.
+fn has_heading(body: &str) -> bool {
+    body.lines().any(|l| l.starts_with("# "))
 }
 
 /// Returns the value of a text argument, reading it from stdin when it is `-`.
@@ -318,6 +323,13 @@ fn validate_input(input: &UpdateInput, group_by: &[String]) -> Result<()> {
     }
     if let Some(area) = &input.area {
         validate_area_for_group_by(area, group_by)?;
+    }
+    if let (Some(_), Some(body)) = (&input.title, &input.body) {
+        if has_heading(body) {
+            anyhow::bail!(
+                "a title cannot be combined with a body that has its own `# ` heading; remove one of them"
+            );
+        }
     }
     if let Some(text) = &input.append {
         if input.body.is_some() {
