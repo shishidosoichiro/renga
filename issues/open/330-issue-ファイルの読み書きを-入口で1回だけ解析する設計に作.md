@@ -59,3 +59,7 @@ v0.20.0 の後、issue ファイルの文字列処理のバグを1件ずつ直�
 - `issues/README.md` の表で、タイトルの `|` や空白入りの slug が崩れる
 - `EDITOR="code -w"` のように引数を含むエディタを起動できず、エディタの終了コードも見ない
 
+## 追記（#326 の修正で分かったこと）
+
+- **大文字小文字だけが違うディレクトリ**: `issues/Core/open` にある area `core` の issue を、正しい場所（`core/`）へ直す処理が無い。大文字小文字を区別しないファイルシステムでは、`reopen`・`validate --auto-correct`・`migrate` はエラーや警告で止まるだけである。直すには、一時名を経由した2段階の改名が要る。「issue の正しい置き場」を返す関数を1つにするときに扱う
+- **CI がテストを Linux でしか回さない**: `.github/workflows/ci.yml` は `ubuntu-latest` だけ。#326 は macOS と Windows でしか起きないので、CI では見つからなかった。テストの matrix に macOS と Windows を足す
