@@ -229,8 +229,8 @@ pub(crate) fn frontmatter_status(path: &Path, content: &str) -> Result<Option<St
     Ok(fm.status)
 }
 
-/// The title from the body's first `# ` heading, or `fallback` when the body
-/// has none.
+/// The title from the body's first `# ` heading (see [`first_heading`]), or
+/// `fallback` when the body has none.
 pub(crate) fn title_or(body: &str, fallback: &str) -> String {
     let t = extract_title(body);
     if t.is_empty() {
@@ -240,37 +240,90 @@ pub(crate) fn title_or(body: &str, fallback: &str) -> String {
     }
 }
 
-/// Replace the first `# Heading` line in `body` with `# {title}`.
+/// Replace the first `# Heading` line in `body` (see [`first_heading`]) with
+/// `# {title}`.
 ///
 /// If no heading exists, prepends `# {title}\n\n` to the body.
 pub fn replace_or_prepend_heading(body: &str, title: &str) -> String {
     let heading = format!("# {title}");
-    let mut replaced = false;
+    let Some(index) = heading_index(body) else {
+        return format!("{heading}\n\n{body}");
+    };
     let mut out = String::with_capacity(body.len() + heading.len());
-    for line in body.lines() {
-        if !replaced && line.starts_with("# ") {
-            out.push_str(&heading);
-            replaced = true;
-        } else {
-            out.push_str(line);
-        }
+    for (i, line) in body.lines().enumerate() {
+        out.push_str(if i == index { &heading } else { line });
         out.push('\n');
     }
-    if !replaced {
-        format!("{heading}\n\n{body}")
-    } else {
-        out
+    out
+}
+
+/// The first `# ` heading line of `body`, skipping fenced code blocks.
+///
+/// This is the line renga reads the title from. A `# ` line inside a code
+/// block, such as a shell comment, is not a heading.
+pub(crate) fn first_heading(body: &str) -> Option<&str> {
+    body.lines().nth(heading_index(body)?)
+}
+
+/// The index in `body.lines()` of the first `# ` heading line outside fenced
+/// code blocks.
+///
+/// Fences follow CommonMark: a line indented by at most three spaces that
+/// starts with at least three backticks or tildes opens a block, and a line of
+/// at least as many of the same character, also indented by at most three
+/// spaces and with nothing after them but spaces and tabs, closes it. An
+/// opening backtick fence must not have a backtick in its info string. A block
+/// that is never closed runs to the end of the body.
+///
+/// Containers such as lists and block quotes are not tracked, so a fence inside
+/// one is treated as if it stood at the top level.
+fn heading_index(body: &str) -> Option<usize> {
+    let mut fence: Option<(char, usize)> = None;
+    for (i, line) in body.lines().enumerate() {
+        let run = fence_run(line);
+        match fence {
+            Some((c, len)) => {
+                if let Some((rc, rlen, rest)) = run {
+                    if rc == c && rlen >= len && rest.trim_matches([' ', '\t']).is_empty() {
+                        fence = None;
+                    }
+                }
+            }
+            None => {
+                if let Some((rc, rlen, rest)) = run {
+                    if rc == '~' || !rest.contains('`') {
+                        fence = Some((rc, rlen));
+                        continue;
+                    }
+                }
+                if line.starts_with("# ") {
+                    return Some(i);
+                }
+            }
+        }
     }
+    None
+}
+
+/// The fence character, the length of its run, and the rest of the line, if
+/// `line` starts with a fence of three or more backticks or tildes.
+fn fence_run(line: &str) -> Option<(char, usize, &str)> {
+    let trimmed = line.trim_start_matches(' ');
+    if line.len() - trimmed.len() > 3 {
+        return None;
+    }
+    let c = trimmed.chars().next().filter(|c| *c == '`' || *c == '~')?;
+    let rest = trimmed.trim_start_matches(c);
+    let len = trimmed.len() - rest.len();
+    (len >= 3).then_some((c, len, rest))
 }
 
 fn extract_title(body: &str) -> String {
     // Strip legacy "NNN: " numeric prefix if present
-    for line in body.lines() {
-        if let Some(rest) = line.strip_prefix("# ") {
-            return strip_linenum_prefix(rest.trim()).to_string();
-        }
-    }
-    String::new()
+    first_heading(body)
+        .and_then(|line| line.strip_prefix("# "))
+        .map(|rest| strip_linenum_prefix(rest.trim()).to_string())
+        .unwrap_or_default()
 }
 
 fn strip_linenum_prefix(s: &str) -> &str {
@@ -289,6 +342,45 @@ mod tests {
 
     const T1: &str = "2026-12-18T09:00:00+09:00";
     const T2: &str = "2026-12-19T10:30:00+09:00";
+
+    #[test]
+    fn first_heading_skips_hash_lines_inside_fenced_code_blocks() {
+        let body = "Steps:\n\n```sh\n# install deps\n```\n\n# Real\n";
+        assert_eq!(first_heading(body), Some("# Real"));
+        assert_eq!(first_heading("~~~\n# a\n~~~\n# b\n"), Some("# b"));
+        // A shorter run or a different character does not close the block.
+        assert_eq!(first_heading("````\n```\n# a\n````\n# b\n"), Some("# b"));
+        assert_eq!(first_heading("```\n~~~\n# a\n```\n# b\n"), Some("# b"));
+        // A closing run with text after it does not close the block.
+        assert_eq!(first_heading("```\n``` x\n# a\n```\n# b\n"), Some("# b"));
+        // A longer closing run, or one followed by spaces, closes the block.
+        assert_eq!(first_heading("```\n# a\n`````\n# b\n"), Some("# b"));
+        assert_eq!(first_heading("```\n# a\n```   \n# b\n"), Some("# b"));
+        // A closing run indented by four spaces does not close the block.
+        assert_eq!(first_heading("```\n# a\n    ```\n# b\n"), None);
+        // A block that is never closed runs to the end.
+        assert_eq!(first_heading("```\n# a\n"), None);
+        // Up to three spaces of indentation still make a fence; four do not.
+        assert_eq!(first_heading("   ```\n# a\n   ```\n# b\n"), Some("# b"));
+        assert_eq!(first_heading("    ```\n# a\n"), Some("# a"));
+        // Two backticks, or a backtick in the info string, are not a fence.
+        assert_eq!(first_heading("``\n# a\n"), Some("# a"));
+        assert_eq!(first_heading("``` a`b\n# a\n"), Some("# a"));
+        // A tilde fence may have backticks in its info string.
+        assert_eq!(first_heading("~~~ a`b\n# a\n~~~\n# b\n"), Some("# b"));
+    }
+
+    #[test]
+    fn replace_or_prepend_heading_skips_code_blocks() {
+        assert_eq!(
+            replace_or_prepend_heading("```\n# c\n```\n\n# Old\n", "New"),
+            "```\n# c\n```\n\n# New\n"
+        );
+        assert_eq!(
+            replace_or_prepend_heading("```\n# c\n```\n", "T"),
+            "# T\n\n```\n# c\n```\n"
+        );
+    }
 
     #[test]
     fn extract_title_strips_legacy_line_number_prefix() {

@@ -2517,6 +2517,32 @@ fn update_accepts_a_title_with_a_body_that_has_only_a_subheading() {
 }
 
 #[test]
+fn a_hash_line_inside_a_code_block_is_not_the_title() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    let body = "Steps:\n\n```sh\n# install deps\nmake\n```";
+    renga(&dir)
+        .args(["update", "1", "--body", body])
+        .assert()
+        .success();
+    renga(&dir)
+        .args(["list"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Task"))
+        .stdout(predicate::str::contains("install deps").not());
+    renga(&dir)
+        .args(["update", "1", "New", "--body", body])
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
+    assert!(
+        content.ends_with(&format!("---\n\n# New\n\n{body}\n")),
+        "{content}"
+    );
+}
+
+#[test]
 fn update_title_positional() {
     let dir = setup();
     renga(&dir).args(["create", "Old Title"]).assert().success();

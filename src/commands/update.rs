@@ -9,9 +9,9 @@ use crate::{
     cli::UpdateArgs, commands::now_rfc3339, domain::frontmatter::remove_frontmatter_field,
     domain::frontmatter::require_frontmatter, domain::frontmatter::set_frontmatter_field,
     domain::frontmatter::set_frontmatter_labels, domain::frontmatter::set_status_and_times,
-    domain::issue::replace_or_prepend_heading, domain::label::validate_label,
-    domain::label::validate_label_chars, store::find::find_editable_issue,
-    store::find::parse_issue, store::find::read_issue_file,
+    domain::issue::first_heading, domain::issue::replace_or_prepend_heading,
+    domain::label::validate_label, domain::label::validate_label_chars,
+    store::find::find_editable_issue, store::find::parse_issue, store::find::read_issue_file,
     store::layout::validate_area_for_group_by, store::write::convert_dir_to_flat,
     store::write::convert_flat_to_dir, store::write::relocate_issue, store::Context,
     store::FbimError,
@@ -136,9 +136,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         let body_with_title = if has_heading(body_text) {
             body_text.clone()
         } else {
-            let existing_heading = existing_body
-                .lines()
-                .find(|l| l.starts_with("# "))
+            let existing_heading = first_heading(existing_body)
                 .map(|l| l.to_string())
                 .unwrap_or_else(|| {
                     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("issue");
@@ -221,7 +219,7 @@ fn read_input(args: UpdateArgs) -> Result<UpdateInput> {
 
 /// Whether `body` has a `# ` heading line, which `--body` uses as the title.
 fn has_heading(body: &str) -> bool {
-    body.lines().any(|l| l.starts_with("# "))
+    first_heading(body).is_some()
 }
 
 /// Returns the value of a text argument, reading it from stdin when it is `-`.

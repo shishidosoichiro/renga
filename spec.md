@@ -128,7 +128,9 @@ The fields are optional. An issue created before renga recorded them has none of
 
 **The title is extracted from the first `# Heading` line in the body — not from frontmatter.**
 
-Falls back to the file stem if no heading is found.
+A `# ` line inside a fenced code block (opened by ```` ``` ```` or `~~~`, as in
+CommonMark) is not a heading, so a shell comment in a code block is never taken
+as the title. Falls back to the file stem if no heading is found.
 
 ## Issue file template
 
@@ -189,7 +191,7 @@ are `title`, `priority`, `area`, `status`, `milestone`, `assignee`, `labels`,
 `add_labels`, `remove_labels`, `body`, and `append`. It cannot be combined with positional
 or field flags; `<ID>` remains the issue selector.
 
-`--body` replaces the body. If the new body has a `# ` heading line, that heading
+`--body` replaces the body. If the new body has a `# ` heading line (see Title), that heading
 becomes the title, and a title (the positional argument or the JSON `title`
 field) cannot be passed with it. `--append` adds text to the end of the file
 instead, after one blank line, and leaves the frontmatter and the existing body
