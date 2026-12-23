@@ -71,6 +71,28 @@ fn destination_entry(path: &Path, dest_dir: &Path) -> Result<(PathBuf, bool)> {
     Ok((dest_entry, taken))
 }
 
+/// Whether `a` and `b` name the same file or directory.
+///
+/// Comparing the paths as strings is not enough: on a case-insensitive file
+/// system, or through a symbolic link, two different strings can name one
+/// file. Treating them as different would write the file and then remove it.
+///
+/// Only [`relocate_issue`] uses this, to never remove the file it has just
+/// written. Whether an issue sits in the right directory is still decided by
+/// comparing paths as strings, so `Core/` and `core/` count as different
+/// places (they are, on a case-sensitive file system).
+fn same_entry(a: &Path, b: &Path) -> Result<bool> {
+    if a == b {
+        return Ok(true);
+    }
+    match same_file::is_same_file(a, b) {
+        Ok(same) => Ok(same),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e)
+            .with_context(|| format!("failed to compare {} with {}", a.display(), b.display())),
+    }
+}
+
 /// Like [`relocate_issue`], but leave everything as it is and return
 /// [`Relocation::Taken`] when another file or directory of the same name is
 /// already in `dest_dir`.
@@ -133,14 +155,15 @@ pub fn relocate_issue(path: &Path, content: &str, dest_dir: &Path) -> Result<Pat
     if is_dir_based(path) {
         let src_root = issue_root(path);
         let dst_root = dest_dir.join(entry_name);
+        let in_place = same_entry(src_root, &dst_root)?;
         std::fs::write(path, content)?;
-        if src_root != dst_root {
+        if !in_place {
             std::fs::rename(src_root, &dst_root)?;
         }
         Ok(dst_root.join("README.md"))
     } else {
         let dest = dest_dir.join(entry_name);
-        if dest == path {
+        if same_entry(&dest, path)? {
             std::fs::write(&dest, content)?;
         } else {
             let tmp = dest.with_extension("tmp");
@@ -352,6 +375,76 @@ mod tests {
 
         assert!(err.to_string().starts_with("failed to create "), "{err}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+    }
+
+    /// `dest_dir` names the issue's own directory through a different path,
+    /// as a case-insensitive file system does with `Core/` and `core/`.
+    #[cfg(unix)]
+    fn same_dir_by_another_path() -> (TempDir, PathBuf, PathBuf) {
+        let dir = TempDir::new().unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let alias = dir.path().join("alias");
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        let path = real.join("1-task.md");
+        std::fs::write(&path, "old").unwrap();
+        (dir, path, alias)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relocate_issue_keeps_a_file_reached_by_another_path() {
+        let (_dir, path, alias) = same_dir_by_another_path();
+        let dest = relocate_issue(&path, "new", &alias).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "new");
+        assert!(!alias.join("1-task.tmp").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relocate_issue_unless_taken_leaves_a_file_reached_by_another_path_alone() {
+        // The paths differ as strings, so this is not the issue's own place;
+        // the caller reports it instead of rewriting or removing the file.
+        let (_dir, path, alias) = same_dir_by_another_path();
+        let result = relocate_issue_unless_taken(&path, "new", &alias).unwrap();
+        assert!(matches!(result, Relocation::Taken(_)), "{result:?}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relocate_issue_fails_without_touching_the_source_when_it_cannot_compare() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        let (from, to) = (dir.path().join("open"), dir.path().join("done"));
+        std::fs::create_dir(&from).unwrap();
+        std::fs::create_dir(&to).unwrap();
+        let path = from.join("1-task.md");
+        std::fs::write(&path, "old").unwrap();
+        // Another file of the same name that cannot be opened.
+        let blocker = to.join("1-task.md");
+        std::fs::write(&blocker, "other").unwrap();
+        std::fs::set_permissions(&blocker, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+        let result = relocate_issue(&path, "new", &to);
+
+        std::fs::set_permissions(&blocker, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(result.is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relocate_issue_keeps_a_dir_based_issue_reached_by_another_path() {
+        let (_dir, path, alias) = same_dir_by_another_path();
+        std::fs::remove_file(&path).unwrap();
+        let root = path.with_extension("");
+        std::fs::create_dir(&root).unwrap();
+        let readme = root.join("README.md");
+        std::fs::write(&readme, "old").unwrap();
+        relocate_issue(&readme, "new", &alias).unwrap();
+        assert_eq!(std::fs::read_to_string(&readme).unwrap(), "new");
     }
 
     #[test]

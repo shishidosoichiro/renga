@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: high
 area: core
 labels: [found_at:0.20.0]
 created_at: 2026-12-23T16:39:24+09:00
+closed_at: 2026-12-23T16:50:13+09:00
 ---
 
 # 大文字小文字を区別しないファイルシステムで、update が issue ファイルを消す

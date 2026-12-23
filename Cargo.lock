@@ -510,6 +510,7 @@ dependencies = [
  "clap_complete",
  "jiff",
  "predicates",
+ "same-file",
  "serde",
  "serde-saphyr",
  "serde_json",
