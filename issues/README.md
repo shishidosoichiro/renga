@@ -39,14 +39,6 @@ Closed issues are moved to `done/`.
 
 ---
 
-## config
-
-| # | status | priority | title |
-|---|---|---|---|
-| [328](open/328-renga-yml-の-issues-dir-を行単位で読み-コメントや入れ子のキー.md) | open | high | .renga.yml の issues_dir を行単位で読み、コメントや入れ子のキーを誤読する |
-
----
-
 ## core
 
 | # | status | priority | title |

@@ -22,8 +22,9 @@ use clap::{CommandFactory, Parser};
 /// Parse CLI arguments and dispatch to the appropriate command handler.
 pub fn run() -> Result<()> {
     let cli = cli::Cli::parse();
-    let (project_root, issues_dir) = store::project::find_project_root();
+    let project_root = store::project::find_project_root();
     let config = store::config::Config::load(&project_root)?;
+    let issues_dir = store::project::issues_dir(&project_root, &config);
 
     let ctx = store::Context {
         project_root,

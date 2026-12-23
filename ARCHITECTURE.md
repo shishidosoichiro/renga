@@ -130,4 +130,4 @@ Renga keeps reading every format it has ever written. When a new format replaces
 
 ### Configuration
 
-`.renga.yml` is read once at startup into `Config` and reaches the handlers through `Context`. The only other reader is `store/project.rs`, which takes just `issues_dir` from it to locate the issues directory. The keys and their meanings are listed in [spec.md](spec.md).
+`.renga.yml` is read once at startup into `Config` and reaches the handlers through `Context`. No other code reads the file; `store::project::issues_dir` takes `issues_dir` from `Config` to locate the issues directory. The keys and their meanings are listed in [spec.md](spec.md).

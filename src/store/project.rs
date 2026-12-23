@@ -2,59 +2,31 @@
 
 use std::path::{Path, PathBuf};
 
-/// Walk up from the current directory to find the project root and issues directory.
+use super::config::Config;
+
+/// Walk up from the current directory to find the project root.
 ///
-/// Search priority:
-/// 1. `.renga.yml` present → use its `issues_dir` key (default: `"issues"`)
-/// 2. `issues/` directory present
-///
-/// Falls back to `$CWD/issues` if nothing is found upstream.
-pub fn find_project_root() -> (PathBuf, PathBuf) {
+/// The root is the nearest directory that holds a `.renga.yml` file or an
+/// `issues/` directory. Falls back to the current directory if nothing is
+/// found upstream. Where the issues live is decided from the configuration
+/// loaded from the root (see [`issues_dir`]).
+pub fn find_project_root() -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     find_project_root_from(&cwd)
 }
 
-fn find_project_root_from(start: &Path) -> (PathBuf, PathBuf) {
-    for dir in start.ancestors() {
-        let renga_yml = dir.join(".renga.yml");
-        if renga_yml.exists() {
-            let rel = read_issues_dir_from_yml(&renga_yml);
-            let issues_dir = PathBuf::from(&rel);
-            let issues_dir = if issues_dir.is_absolute() {
-                issues_dir
-            } else {
-                dir.join(issues_dir)
-            };
-            return (dir.to_path_buf(), issues_dir);
-        }
-        let issues = dir.join("issues");
-        if issues.is_dir() {
-            return (dir.to_path_buf(), issues);
-        }
-    }
-    let issues = start.join("issues");
-    (start.to_path_buf(), issues)
+fn find_project_root_from(start: &Path) -> PathBuf {
+    start
+        .ancestors()
+        .find(|dir| dir.join(".renga.yml").exists() || dir.join("issues").is_dir())
+        .unwrap_or(start)
+        .to_path_buf()
 }
 
-/// Read the `issues_dir` value from a `.renga.yml` file without a full YAML parse.
-fn read_issues_dir_from_yml(path: &Path) -> String {
-    let content = match std::fs::read_to_string(path) {
-        Ok(c) => c,
-        Err(_) => return "issues".to_string(),
-    };
-    for line in content.lines() {
-        let trimmed = line.trim_start();
-        if let Some(rest) = trimmed.strip_prefix("issues_dir") {
-            let rest = rest.trim_start();
-            if let Some(rest) = rest.strip_prefix(':') {
-                let val = rest.trim().trim_matches('"').trim_matches('\'');
-                if !val.is_empty() && !val.starts_with('#') {
-                    return val.to_string();
-                }
-            }
-        }
-    }
-    "issues".to_string()
+/// The issues directory: `issues_dir` from `.renga.yml`, relative to
+/// `project_root` unless it is absolute.
+pub fn issues_dir(project_root: &Path, config: &Config) -> PathBuf {
+    project_root.join(&config.issues_dir)
 }
 
 #[cfg(test)]
@@ -70,10 +42,7 @@ mod tests {
         // canonicalize to resolve macOS /var -> /private/var symlink
         let canonical = dir.path().canonicalize().unwrap();
 
-        let (root, issues) = find_project_root_from(&canonical);
-
-        assert_eq!(root, canonical);
-        assert_eq!(issues, canonical.join("issues"));
+        assert_eq!(find_project_root_from(&canonical), canonical);
     }
 
     #[test]
@@ -82,10 +51,39 @@ mod tests {
         fs::write(dir.path().join(".renga.yml"), "issues_dir: my-issues\n").unwrap();
         let canonical = dir.path().canonicalize().unwrap();
 
-        let (root, issues) = find_project_root_from(&canonical);
+        let root = find_project_root_from(&canonical);
+        let config = Config::load(&root).unwrap();
 
         assert_eq!(root, canonical);
-        assert_eq!(issues, canonical.join("my-issues"));
+        assert_eq!(issues_dir(&root, &config), canonical.join("my-issues"));
+    }
+
+    #[test]
+    fn reads_issues_dir_as_yaml() {
+        let dir = TempDir::new().unwrap();
+        fs::write(
+            dir.path().join(".renga.yml"),
+            "area_labels:\n  issues_dir: nested\nissues_dir: tickets  # where issues live\n",
+        )
+        .unwrap();
+        let root = find_project_root_from(dir.path());
+        let config = Config::load(&root).unwrap();
+
+        assert_eq!(issues_dir(&root, &config), dir.path().join("tickets"));
+    }
+
+    #[test]
+    fn keeps_an_absolute_issues_dir() {
+        let dir = TempDir::new().unwrap();
+        let elsewhere = TempDir::new().unwrap();
+        fs::write(
+            dir.path().join(".renga.yml"),
+            format!("issues_dir: {}\n", elsewhere.path().display()),
+        )
+        .unwrap();
+        let config = Config::load(dir.path()).unwrap();
+
+        assert_eq!(issues_dir(dir.path(), &config), elsewhere.path());
     }
 
     #[test]
@@ -96,9 +94,8 @@ mod tests {
         fs::create_dir_all(&subdir).unwrap();
         let canonical_root = dir.path().canonicalize().unwrap();
 
-        let (root, issues) = find_project_root_from(&subdir.canonicalize().unwrap());
+        let root = find_project_root_from(&subdir.canonicalize().unwrap());
 
         assert_eq!(root, canonical_root);
-        assert_eq!(issues, canonical_root.join("issues"));
     }
 }

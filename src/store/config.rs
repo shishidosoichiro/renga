@@ -93,6 +93,12 @@ impl Config {
         let config: Config =
             from_yaml(&content).with_context(|| format!("invalid YAML in {}", path.display()))?;
         config.validate_group_by()?;
+        if config.issues_dir.trim().is_empty() {
+            anyhow::bail!(
+                "invalid issues_dir in {}: it must not be empty",
+                path.display()
+            );
+        }
         Ok(config)
     }
 

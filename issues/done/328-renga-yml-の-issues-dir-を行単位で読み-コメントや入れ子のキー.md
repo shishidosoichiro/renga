@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: high
 area: config
 labels: [found_at:0.20.0]
 created_at: 2026-12-23T16:39:24+09:00
+closed_at: 2026-12-23T16:55:03+09:00
 ---
 
 # .renga.yml の issues_dir を行単位で読み、コメントや入れ子のキーを誤読する

@@ -24,6 +24,35 @@ fn renga(dir: &TempDir) -> Command {
     cmd
 }
 
+// ── project root ──────────────────────────────────────────────────────────────
+
+#[test]
+fn issues_dir_ignores_a_trailing_comment_in_renga_yml() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join(".renga.yml"),
+        "issues_dir: tickets  # where issues live\n",
+    )
+    .unwrap();
+    renga(&dir).arg("init").assert().success();
+    assert!(dir.path().join("tickets/open").is_dir());
+    renga(&dir).args(["create", "Task"]).assert().success();
+    assert!(dir.path().join("tickets/open/1-task.md").is_file());
+}
+
+#[test]
+fn an_empty_issues_dir_in_renga_yml_is_an_error() {
+    for yml in ["issues_dir: ''\n", "issues_dir:\n"] {
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join(".renga.yml"), yml).unwrap();
+        renga(&dir)
+            .arg("list")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("it must not be empty"));
+    }
+}
+
 // ── create ────────────────────────────────────────────────────────────────────
 
 #[test]

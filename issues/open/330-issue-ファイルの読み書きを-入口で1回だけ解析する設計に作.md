@@ -63,3 +63,5 @@ v0.20.0 の後、issue ファイルの文字列処理のバグを1件ずつ直�
 
 - **大文字小文字だけが違うディレクトリ**: `issues/Core/open` にある area `core` の issue を、正しい場所（`core/`）へ直す処理が無い。大文字小文字を区別しないファイルシステムでは、`reopen`・`validate --auto-correct`・`migrate` はエラーや警告で止まるだけである。直すには、一時名を経由した2段階の改名が要る。「issue の正しい置き場」を返す関数を1つにするときに扱う
 - **CI がテストを Linux でしか回さない**: `.github/workflows/ci.yml` は `ubuntu-latest` だけ。#326 は macOS と Windows でしか起きないので、CI では見つからなかった。テストの matrix に macOS と Windows を足す
+
+- **`issues_dir` の値の検査**（#328 のレビューで見つかった）: `issues_dir: .` はプロジェクトの `README.md` を issues の README で上書きする。`~`・`null` は文字どおりの名前のディレクトリを作る。前後の空白が値に残る。`.renga.yml` を読めないときのエラーにパスが付かない

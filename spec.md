@@ -270,7 +270,7 @@ Changing `area` or `status` (via `update`, `done`, `pending`, `in-progress`, or 
 
 When any `renga` command runs, it walks up from the current directory toward the filesystem root, stopping at the first directory that matches either condition:
 
-1. A `.renga.yml` file is present — the `issues_dir` value is used as the issues directory.
+1. A `.renga.yml` file is present — the `issues_dir` value is used as the issues directory, relative to the directory that holds `.renga.yml` unless it is absolute. The file is read as YAML, so a trailing `# comment` is not part of the value. An empty value is an error.
 2. An `issues/` subdirectory is present.
 
 Falls back to `issues/` relative to the current directory if nothing is found.
