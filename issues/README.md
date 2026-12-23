@@ -46,6 +46,8 @@ Closed issues are moved to `done/`.
 | [256](open/256-core-no-bulk-path-repairs-the-area-layout-that-renga-itself-created.md) | open | medium | core: no bulk path repairs the area layout that renga itself created |
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
+| [322](open/322-コードブロックの中の-行を見出し-タイトル-とみなす.md) | open | medium | コードブロックの中の # 行を見出し（タイトル）とみなす |
+| [323](open/323-create-と-update-で本文の-見出しの扱いが違う.md) | open | medium | create と update で本文の # 見出しの扱いが違う |
 
 ---
 
