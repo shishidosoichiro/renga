@@ -2330,6 +2330,18 @@ fn update_append_adds_text_after_the_body_and_keeps_the_rest() {
 }
 
 #[test]
+fn update_append_takes_text_that_starts_with_a_dash() {
+    let dir = setup();
+    renga(&dir).args(["create", "Task"]).assert().success();
+    renga(&dir)
+        .args(["update", "1", "--append", "- item"])
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
+    assert!(content.ends_with("# Task\n\n- item\n"), "{content}");
+}
+
+#[test]
 fn update_append_reads_stdin() {
     let dir = setup();
     renga(&dir).args(["create", "Task"]).assert().success();

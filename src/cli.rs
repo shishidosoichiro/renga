@@ -268,7 +268,7 @@ pub struct UpdateArgs {
     #[arg(long)]
     pub body: Option<String>,
     /// Append text to the end of the body, after a blank line. Use `-` to read from stdin.
-    #[arg(long, conflicts_with = "body")]
+    #[arg(long, conflicts_with = "body", allow_hyphen_values = true)]
     pub append: Option<String>,
     /// Convert issue storage format.
     ///
