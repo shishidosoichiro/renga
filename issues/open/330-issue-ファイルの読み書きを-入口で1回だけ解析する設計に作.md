@@ -65,3 +65,5 @@ v0.20.0 の後、issue ファイルの文字列処理のバグを1件ずつ直�
 - **CI がテストを Linux でしか回さない**: `.github/workflows/ci.yml` は `ubuntu-latest` だけ。#326 は macOS と Windows でしか起きないので、CI では見つからなかった。テストの matrix に macOS と Windows を足す
 
 - **`issues_dir` の値の検査**（#328 のレビューで見つかった）: `issues_dir: .` はプロジェクトの `README.md` を issues の README で上書きする。`~`・`null` は文字どおりの名前のディレクトリを作る。前後の空白が値に残る。`.renga.yml` を読めないときのエラーにパスが付かない
+
+- **#329 の修正で分かったこと**: `edit`・`update` は、done/ にあって frontmatter を読めない issue を開けない（`active_issue_at` が `explicit_frontmatter_status` のエラーを返す）。状態の遷移がエラーで止まるようになったので、直す手段はエディタでの直接編集だけになっている。BOM 付きのファイルのエラーは「no frontmatter」で、原因が分からない。CRLF を受け入れる対応は、#329 と同じリリースに入れる（Windows の `core.autocrlf=true` では issue がすべて CRLF になり、遷移がすべて失敗するため）

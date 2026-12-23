@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: high
 area: core
 labels: [found_at:0.20.0]
 created_at: 2026-12-23T16:39:25+09:00
+closed_at: 2026-12-23T17:21:33+09:00
 ---
 
 # 状態の遷移は、frontmatter を編集・解析できないときにファイルを動かさずエラーにする

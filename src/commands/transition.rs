@@ -3,11 +3,14 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
 use crate::{
     commands::now_rfc3339,
-    domain::{frontmatter::set_status_and_times, issue::Status},
+    domain::{
+        frontmatter::set_status_and_times,
+        issue::{Issue, Status},
+    },
     store::find::{find_active_issue, parse_issue, read_issue_file},
     store::write::relocate_issue,
     store::{Context, FbimError},
@@ -63,54 +66,103 @@ pub(super) fn move_active(id: &str, ctx: &Context, status: Status) -> Result<Pat
     let path = active.path;
 
     let content = read_issue_file(&path)?;
-    // Tolerate unparseable frontmatter (pre-group_by behavior): fall back to
-    // no area, which places the issue in the flat status directory (such as
-    // `issues/done/`) regardless of group_by.
-    let area = parse_issue(&path, &content).map_or_else(|_| String::new(), |issue| issue.area);
-    let updated = set_status_for_transition(&content, &path, status, &now_rfc3339());
+    let moved = set_status_for_transition(&content, &path, status, &now_rfc3339())?;
 
-    let dest_dir = super::canonical_dir(ctx, &area, &status.to_string());
-    relocate_issue(&path, &updated, &dest_dir)
+    let dest_dir = super::canonical_dir(ctx, &moved.after.area, &status.to_string());
+    relocate_issue(&path, &moved.content, &dest_dir)
 }
 
-/// Set `status` for a status transition, and record when it happened (see
+/// An issue file with its status changed for a transition.
+pub(super) struct Transition {
+    /// The new content of the file.
+    pub content: String,
+    /// The issue as it was before the change.
+    pub before: Issue,
+    /// The issue after the change, which decides where the file goes.
+    pub after: Issue,
+}
+
+/// Set `status` for a status transition and record when it happened (see
 /// [`set_status_and_times`]).
 ///
-/// These commands must keep working on an issue whose frontmatter cannot be
-/// edited as YAML (issue #232): the file is still moved to its new status
-/// directory. In that case the content is returned unchanged with a warning,
-/// since rewriting invalid YAML line by line would only leave it invalid.
+/// Fails without touching the file when the file cannot be read as an
+/// issue (for example an unknown `priority`, or no frontmatter at all), or
+/// when its frontmatter cannot be edited. Moving such a file anyway would
+/// leave its directory and its `status` disagreeing, and there would be no
+/// area to place it by. The file is read before it is edited, so a parse
+/// error points at the line as it is on disk.
 pub(super) fn set_status_for_transition(
     content: &str,
     path: &Path,
     status: Status,
     now: &str,
-) -> String {
-    match set_status_and_times(content, status, now) {
-        Ok(updated) => updated,
-        Err(e) => {
-            super::print_warnings([format!(
-                "{}: {e:#}; moving the file without updating its frontmatter",
-                path.display()
-            )]);
-            content.to_string()
-        }
-    }
+) -> Result<Transition> {
+    let fail = |e: anyhow::Error| {
+        anyhow::anyhow!("{e:#}; the issue was not moved. Fix the file and try again")
+    };
+    // The parse error already names the file.
+    let before = parse_issue(path, content).map_err(fail)?;
+    let content = set_status_and_times(content, status, now)
+        .with_context(|| format!("cannot update the frontmatter of {}", path.display()))
+        .map_err(fail)?;
+    let after = parse_issue(path, &content).map_err(fail)?;
+    Ok(Transition {
+        content,
+        before,
+        after,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const NOW: &str = "2026-12-18T09:00:00+09:00";
+
     #[test]
-    fn transition_on_invalid_yaml_leaves_content_unchanged() {
-        let content = "---\nstatus: [open\n---\n\n# T\n";
-        let updated = set_status_for_transition(
-            content,
-            Path::new("1-t.md"),
-            Status::Done,
-            "2026-12-18T09:00:00+09:00",
-        );
-        assert_eq!(updated, content);
+    fn transition_fails_on_frontmatter_that_cannot_be_edited() {
+        // An empty frontmatter reads as an issue but has no key to edit.
+        let content = "---\n---\n\n# T\n";
+        let Err(err) = set_status_for_transition(content, Path::new("1-t.md"), Status::Done, NOW)
+        else {
+            panic!("expected an error");
+        };
+        assert!(err.to_string().contains("the issue was not moved"), "{err}");
+    }
+
+    #[test]
+    fn transition_fails_when_the_edited_file_is_not_an_issue() {
+        for content in [
+            "---\nstatus: open\npriority: urgent\n---\n\n# T\n",
+            "# No frontmatter\n",
+        ] {
+            let result = set_status_for_transition(content, Path::new("1-t.md"), Status::Done, NOW);
+            assert!(result.is_err(), "{content:?}");
+        }
+    }
+
+    #[test]
+    fn transition_reports_a_parse_error_at_the_line_on_disk() {
+        // `closed_at` is removed by reopening; the error must still point at
+        // line 2 of the frontmatter, where `priority` is on disk (line 1
+        // after the edit).
+        let content = "---\nclosed_at: 2026-12-18T09:00:00+09:00\npriority: urgent\n---\n\n# T\n";
+        let Err(err) = set_status_for_transition(content, Path::new("1-t.md"), Status::Open, NOW)
+        else {
+            panic!("expected an error");
+        };
+        assert!(err.to_string().contains("line 2"), "{err}");
+    }
+
+    #[test]
+    fn transition_returns_the_edited_issue() {
+        let content = "---\nstatus: open\narea: core\n---\n\n# T\n";
+        let Ok(moved) = set_status_for_transition(content, Path::new("1-t.md"), Status::Done, NOW)
+        else {
+            panic!("expected the transition to succeed");
+        };
+        assert!(moved.content.contains("status: done"));
+        assert_eq!(moved.before.status, Status::Open);
+        assert_eq!(moved.after.area, "core");
     }
 }

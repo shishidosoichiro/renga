@@ -239,8 +239,8 @@ fn emit_subcommands<W: Write>(out: &mut W) -> io::Result<()> {
 ///
 /// Frontmatter status is authoritative, so a file parked in `open/` but marked
 /// `done` counts as done. A file whose frontmatter is missing or unparseable
-/// has no status to read; there the directory decides, which is what the
-/// commands themselves fall back on.
+/// has no status to read; there the directory decides which command finds
+/// it, although the command then fails until the file is fixed.
 fn is_done(issue: &Issue) -> bool {
     match issue.status {
         Status::Done => true,
@@ -264,8 +264,8 @@ fn emit_all_issues<W: Write>(out: &mut W, ctx: &Context) -> io::Result<()> {
 /// Write `ID\tTITLE` for every issue matching `keep`.
 ///
 /// Candidates come from [`all_issues`] rather than a private directory walk, so
-/// the completion list agrees with what `renga list` reports and with what the
-/// command being completed will actually accept. `emit_open_issues` and
+/// the completion list agrees with what `renga list` reports and with which
+/// issues the command being completed finds. `emit_open_issues` and
 /// `emit_done_issues` partition the issues exactly, so `show` can concatenate
 /// both without duplicates.
 fn emit_issues<W: Write>(

@@ -101,7 +101,7 @@ renga は frontmatter に3つの日時を記録する。値は [RFC 3339](https:
 
 このため `closed_at` があるのは `done` の間だけである。`closed_at` から `started_at` を引くと、最初の着手から最後の完了までの時間になる。reopen 後のやり直しの時間も含む。
 
-これらのフィールドは省略可能である。renga が日時を記録する前に作った issue にはどれも無く、renga は埋めない。無いことは「不明」を意味する。renga は日時を自分で書くだけで、`create --json`・`update`・フラグからは設定できない。直すときはファイルを編集する（`renga edit`）。renga は文字列なら書かれたとおりに読み、日時かどうかは確かめない。リストのように文字列でない値があると、`milestone` や `assignee` と同じく、その issue を読めなくなる。frontmatter を YAML として編集できないときは、状態の遷移はファイルを移動するだけで、日時は書かない（「コマンド」の節の警告を参照）。
+これらのフィールドは省略可能である。renga が日時を記録する前に作った issue にはどれも無く、renga は埋めない。無いことは「不明」を意味する。renga は日時を自分で書くだけで、`create --json`・`update`・フラグからは設定できない。直すときはファイルを編集する（`renga edit`）。renga は文字列なら書かれたとおりに読み、日時かどうかは確かめない。リストのように文字列でない値があると、`milestone` や `assignee` と同じく、その issue を読めなくなる。
 
 `renga list --json` と `renga show --json` は、`created_at`・`started_at`・`closed_at` をファイルに書かれたとおりに出す。フィールドが無ければ `null` を出す。
 
@@ -176,7 +176,7 @@ renga help [command]
 
 ラベルは1行の YAML リストとして書き出す（`labels: [bug, 'a: b']`）。renga は、YAML がその文字列以外のものとして読むおそれのあるラベルを引用符で囲む。たとえば `a: b`・`:x`・`#x`・`true`・`yes`・空文字列が該当する。`bug` や `found_at:0.17.0` のような通常のラベルは引用符なしで書く。ラベルには `,`・`[`・`]`・`{`・`}`・改行を含められない。
 
-renga は frontmatter を、行の並びではなく YAML として編集する。フィールドはどの YAML の書き方でもよい。たとえば `labels` をブロック形式のリスト（`- a` を1行ずつ）で書いてもよい。renga がそのフィールドを変えるときは、値全体を置き換える。コメント・キーの順序・renga が知らないキー・変えないフィールドの書式は保つ。frontmatter が YAML として正しくないとき、キーが1つもないとき、改行が CRLF のときは、`update` はファイルを変えずに失敗する。`done`・`pending`・`in-progress`・`reopen` は、その場合もファイルを新しい status ディレクトリへ移す。ただし frontmatter は変えず、警告を出す。
+renga は frontmatter を、行の並びではなく YAML として編集する。フィールドはどの YAML の書き方でもよい。たとえば `labels` をブロック形式のリスト（`- a` を1行ずつ）で書いてもよい。renga がそのフィールドを変えるときは、値全体を置き換える。コメント・キーの順序・renga が知らないキー・変えないフィールドの書式は保つ。frontmatter が YAML として正しくないとき、キーが1つもないとき、改行が CRLF のときは、`update` はファイルを変えずに失敗する。`done`・`pending`・`in-progress`・`reopen` も同じく、ファイルを変えず、移動もせずに失敗する。状態の遷移は、ファイルを issue として読めないとき（`priority` が未知の値、frontmatter が無い、など）も失敗する。エラーはファイルと問題を示すので、ファイルを直してからもう一度実行する。
 
 `renga list --count` は、条件に合う issue の件数だけを1行で出す。件数が0でも終了コードは 0 である。そのため、スクリプトでは終了コードではなく件数を比べる（`[ "$(renga list --label inbox --count)" -eq 0 ]`）。`--json` とは同時に指定できない。
 
@@ -229,7 +229,7 @@ defaults:             # create に適用する既定値
 
 `group_by: [area]` を設定すると、issue は `issues/<area>/<status>/N-name.md` に配置される。`area` はディレクトリ名として `renga create` のスラグ化と同じルール（`make_slug`）で正規化され、`/` を含む非英数字は `-` にまとめられる（実際のネストされたフォルダにはならない）。`area` が未設定の issue は従来通り `issues/<status>/` 直下に置かれる。
 
-`area` の値（スラグ化後）が予約済みのステータスディレクトリ名（`open`・`pending`・`in-progress`・`done`・`unknown`）と衝突する場合、`create`・`update --area` はエラーになる。既存データでこの衝突が見つかった場合、issue 自体は `list`・`show` から引き続き読め、`migrate` は該当 issue を warning 付きでスキップし、`validate` はエラーとして報告する（自動修正はしない）。issue を再配置するコマンド（`done`・`pending`・`in-progress`・`reopen`、および `--area` を指定しない `update`）は、衝突する area を area 無しとして扱い、warning を出してフラットな `issues/<status>/` に置く。これは frontmatter が壊れている場合と同じフォールバックであり、renga 自身の `create` が拒否するディレクトリ構成を renga が作らないようにするため。
+`area` の値（スラグ化後）が予約済みのステータスディレクトリ名（`open`・`pending`・`in-progress`・`done`・`unknown`）と衝突する場合、`create`・`update --area` はエラーになる。既存データでこの衝突が見つかった場合、issue 自体は `list`・`show` から引き続き読め、`migrate` は該当 issue を warning 付きでスキップし、`validate` はエラーとして報告する（自動修正はしない）。issue を再配置するコマンド（`done`・`pending`・`in-progress`・`reopen`、および `--area` を指定しない `update`）は、衝突する area を area 無しとして扱い、warning を出してフラットな `issues/<status>/` に置く。これは、renga 自身の `create` が拒否するディレクトリ構成を renga が作らないようにするため。
 
 area のスラグが issue ID のように見えるだけなら問題ない。area `2024 Q1` は `2024-q1` にスラグ化され、通常どおり動作する。area ディレクトリとディレクトリ形式 issue は名前ではなく形で区別する（issues ルート直下にあり、かつ status サブディレクトリを持つものが area）。
 

@@ -1145,7 +1145,8 @@ fn complete_reopen_omits_issues_that_are_not_done() {
 fn complete_places_frontmatterless_issues_by_directory() {
     let dir = setup();
     // With no frontmatter there is no status to read, so the directory decides
-    // — matching what the commands accept: `done 6` succeeds, `done 7` fails.
+    // which commands find the issue: `done` finds 6 but not 7. It then fails
+    // on 6, pointing at the missing frontmatter.
     fs::write(
         dir.path().join("issues/open/6-nofm.md"),
         "# No frontmatter open\n",
@@ -1164,7 +1165,11 @@ fn complete_places_frontmatterless_issues_by_directory() {
         .stdout(predicate::str::contains("6\tNo frontmatter open"))
         .stdout(predicate::str::contains("No frontmatter done").not());
 
-    renga(&dir).args(["done", "6"]).assert().success();
+    renga(&dir)
+        .args(["done", "6"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("the issue was not moved"));
 }
 
 #[test]
@@ -2194,7 +2199,7 @@ fn a_dash_line_right_after_the_opening_one_closes_an_empty_frontmatter() {
     )
     .unwrap();
     // `status: open` is body text, so `show` reads the title from the body,
-    // and validate and the frontmatter edit of `done` see no status key.
+    // validate sees no status key, and `done` has no key to edit.
     renga(&dir)
         .args(["show", "1", "--json"])
         .assert()
@@ -2208,14 +2213,9 @@ fn a_dash_line_right_after_the_opening_one_closes_an_empty_frontmatter() {
     renga(&dir)
         .args(["done", "1"])
         .assert()
-        .success()
-        .stderr(predicate::str::contains("frontmatter has no keys to edit"));
-    renga(&dir)
-        .args(["validate"])
-        .assert()
         .failure()
-        .stdout(predicate::str::contains("done/1-marker.md: missing status"))
-        .stdout(predicate::str::contains("status directory mismatch").not());
+        .stderr(predicate::str::contains("frontmatter has no keys to edit"));
+    assert!(dir.path().join("issues/open/1-marker.md").exists());
 }
 
 #[test]
@@ -4063,11 +4063,8 @@ fn info_shows_group_by() {
     assert!(stdout.contains("group_by"));
 }
 
-// Regression tests for issue #232: done/pending/in-progress/reopen must
-// still operate on issues with unparseable frontmatter (falling back to no
-// area), matching their pre-group_by behavior — group_by doesn't even need
-// to be configured for this, since these commands never required valid
-// frontmatter before.
+// done/pending/in-progress/reopen fail on an issue whose frontmatter cannot
+// be updated, and leave the file where it is (issue #329, reversing #232).
 
 #[test]
 fn update_replaces_block_style_labels() {
@@ -4168,91 +4165,85 @@ fn update_says_a_crlf_file_cannot_be_read() {
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
 }
 
-#[test]
-fn done_warns_and_keeps_a_crlf_file_unchanged() {
+const INVALID_YAML: &str = "---\nnot: valid: yaml: [\n---\n\n# Bad\n";
+
+/// Runs `renga <cmd> 1` on `content` placed at `issues/<from>/1-bad.md`, and
+/// checks that it fails with `reason` and leaves the file as it was.
+fn assert_transition_refuses(cmd: &str, from: &str, content: &str, reason: &str) {
     let dir = setup();
-    let original = "---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n";
-    fs::write(dir.path().join("issues/open/1-crlf.md"), original).unwrap();
+    let path = dir.path().join(format!("issues/{from}/1-bad.md"));
+    fs::write(&path, content).unwrap();
     renga(&dir)
-        .args(["done", "1"])
+        .args([cmd, "1"])
         .assert()
-        .success()
-        .stderr(predicate::str::contains("CRLF"));
+        .failure()
+        .stderr(predicate::str::contains(reason))
+        .stderr(predicate::str::contains("the issue was not moved"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), content);
 }
 
 #[test]
-fn done_warns_when_frontmatter_cannot_be_updated() {
+fn done_refuses_a_crlf_file() {
+    let crlf = "---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n";
+    assert_transition_refuses("done", "open", crlf, "CRLF");
+}
+
+#[test]
+fn done_refuses_frontmatter_that_is_not_an_issue() {
+    let unknown_priority = "---\nstatus: open\npriority: urgent\n---\n\n# Bad\n";
+    assert_transition_refuses("done", "open", unknown_priority, "unknown variant `urgent`");
+    assert_transition_refuses("done", "open", "# No frontmatter\n", "no frontmatter");
+    let duplicate = "---\nstatus: open\nstatus: open\n---\n\n# Bad\n";
+    assert_transition_refuses("done", "open", duplicate, "duplicate");
+    let bom = "\u{feff}---\nstatus: open\n---\n\n# Bad\n";
+    assert_transition_refuses("done", "open", bom, "no frontmatter");
+}
+
+#[test]
+fn done_keeps_an_area_issue_in_place_when_its_priority_is_unknown() {
+    let dir = setup();
+    fs::write(dir.path().join(".renga.yml"), "group_by: [area]\n").unwrap();
+    let path = dir.path().join("issues/core/open/1-x.md");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let content = "---\nstatus: open\npriority: urgent\narea: core\n---\n\n# X\n";
+    fs::write(&path, content).unwrap();
+    renga(&dir).args(["done", "1"]).assert().failure();
+    assert_eq!(fs::read_to_string(&path).unwrap(), content);
+    assert!(!dir.path().join("issues/done/1-x.md").exists());
+}
+
+#[test]
+fn done_moves_the_readable_issues_and_fails_for_the_rest() {
     let dir = setup();
     fs::write(
         dir.path().join("issues/open/1-bad.md"),
         "---\nnot: valid: yaml: [\n---\n\n# Bad\n",
     )
     .unwrap();
-    renga(&dir)
-        .args(["done", "1"])
-        .assert()
-        .success()
-        .stderr(predicate::str::contains("without updating its frontmatter"));
+    renga(&dir).args(["create", "Good"]).assert().success();
+    renga(&dir).args(["done", "1", "2"]).assert().failure();
+    assert!(dir.path().join("issues/open/1-bad.md").exists());
+    assert!(dir.path().join("issues/done/2-good.md").exists());
 }
 
 #[test]
-fn done_tolerates_unparseable_frontmatter() {
-    let dir = setup();
-    fs::write(
-        dir.path().join("issues/open/1-bad.md"),
-        "---\nnot: valid: yaml: [\n---\n\n# Bad\n",
-    )
-    .unwrap();
-    renga(&dir).args(["done", "1"]).assert().success();
-    assert_eq!(
-        fs::read_to_string(dir.path().join("issues/done/1-bad.md")).unwrap(),
-        "---\nnot: valid: yaml: [\n---\n\n# Bad\n"
-    );
+fn done_refuses_unparseable_frontmatter() {
+    assert_transition_refuses("done", "open", INVALID_YAML, "invalid frontmatter");
 }
 
 #[test]
-fn pending_tolerates_unparseable_frontmatter() {
-    let dir = setup();
-    fs::write(
-        dir.path().join("issues/open/1-bad.md"),
-        "---\nnot: valid: yaml: [\n---\n\n# Bad\n",
-    )
-    .unwrap();
-    renga(&dir).args(["pending", "1"]).assert().success();
-    assert_eq!(
-        fs::read_to_string(dir.path().join("issues/pending/1-bad.md")).unwrap(),
-        "---\nnot: valid: yaml: [\n---\n\n# Bad\n"
-    );
+fn pending_refuses_unparseable_frontmatter() {
+    assert_transition_refuses("pending", "open", INVALID_YAML, "invalid frontmatter");
 }
 
 #[test]
-fn in_progress_tolerates_unparseable_frontmatter() {
-    let dir = setup();
-    fs::write(
-        dir.path().join("issues/open/1-bad.md"),
-        "---\nnot: valid: yaml: [\n---\n\n# Bad\n",
-    )
-    .unwrap();
-    renga(&dir).args(["in-progress", "1"]).assert().success();
-    assert_eq!(
-        fs::read_to_string(dir.path().join("issues/in-progress/1-bad.md")).unwrap(),
-        "---\nnot: valid: yaml: [\n---\n\n# Bad\n"
-    );
+fn in_progress_refuses_unparseable_frontmatter() {
+    assert_transition_refuses("in-progress", "open", INVALID_YAML, "invalid frontmatter");
 }
 
 #[test]
-fn reopen_tolerates_unparseable_frontmatter() {
-    let dir = setup();
-    fs::write(
-        dir.path().join("issues/done/1-bad.md"),
-        "---\nnot: valid: yaml: [\n---\n\n# Bad\n",
-    )
-    .unwrap();
-    renga(&dir).args(["reopen", "1"]).assert().success();
-    assert_eq!(
-        fs::read_to_string(dir.path().join("issues/open/1-bad.md")).unwrap(),
-        "---\nnot: valid: yaml: [\n---\n\n# Bad\n"
-    );
+fn reopen_refuses_unparseable_frontmatter() {
+    assert_transition_refuses("reopen", "done", INVALID_YAML, "invalid frontmatter");
 }
 
 #[test]

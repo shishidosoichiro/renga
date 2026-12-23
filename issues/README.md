@@ -49,7 +49,6 @@ Closed issues are moved to `done/`.
 | [276](open/276-area-milestone-assignee-に改行を含む値を受け付けるか決める.md) | open | low | area・milestone・assignee に改行を含む値を受け付けるか決める |
 | [292](pending/292-walkdir-を-3-x-に上げる.md) | pending | medium | walkdir を 3.x に上げる |
 | [323](open/323-create-と-update-で本文の-見出しの扱いが違う.md) | open | medium | create と update で本文の # 見出しの扱いが違う |
-| [329](open/329-状態の遷移は-frontmatter-を編集-解析できないときにファイル.md) | open | high | 状態の遷移は、frontmatter を編集・解析できないときにファイルを動かさずエラーにする |
 | [330](open/330-issue-ファイルの読み書きを-入口で1回だけ解析する設計に作.md) | open | high | issue ファイルの読み書きを、入口で1回だけ解析する設計に作り直す |
 
 ---
