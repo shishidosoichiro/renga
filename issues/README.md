@@ -25,6 +25,7 @@ Closed issues are moved to `done/`.
 | [303](open/303-improve-unread-source.md) | open | high | improve: unread-source |
 | [316](open/316-retro-fixed-at-released-version.md) | open | medium | retro: fixed_at に見つけた版（リリース済みの 0.20.0）を付けた |
 | [324](open/324-retro-同じ文字列処理のバグを1件ずつ直し続け-設計の問題と.md) | open | medium | retro: 同じ文字列処理のバグを1件ずつ直し続け、設計の問題として捉えなかった |
+| [325](open/325-retro-文字列処理のバグを直す前に-堅牢な作りのための既存.md) | open | medium | retro: 文字列処理のバグを直す前に、堅牢な作りのための既存の手法を調べなかった |
 
 ---
 
