@@ -35,7 +35,6 @@ Closed issues are moved to `done/`.
 |---|---|---|---|
 | [87](open/87-renga-next-priority-area-issue.md) | open | medium | renga next — priority・area から次に着手すべき issue を返す（AI のトークン節約） |
 | [153](open/153-clap-complete-unstable-dynamic.md) | open | low | clap_complete unstable-dynamic が stable になったら __complete と手書きシェルスクリプトを置き換えを検討する |
-| [327](open/327-create-id-が-5-や-007-を受け付け-見えない-issue-やゼロ埋めの-id.md) | open | high | create --id が +5 や 007 を受け付け、見えない issue やゼロ埋めの ID を作る |
 
 ---
 

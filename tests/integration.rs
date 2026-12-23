@@ -1728,6 +1728,63 @@ fn create_with_id_non_numeric_fails() {
         .stderr(predicate::str::contains("positive integer"));
 }
 
+#[test]
+fn create_with_a_signed_id_fails() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "Task", "--id", "+5"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("positive integer"));
+    assert_eq!(
+        fs::read_dir(dir.path().join("issues/open"))
+            .unwrap()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn create_with_an_id_too_large_for_a_number_fails() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "Task", "--id", "99999999999999999999"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("too large"));
+}
+
+#[test]
+fn create_json_with_a_zero_padded_id_writes_it_without_padding() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "--json"])
+        .write_stdin(r#"{"title":"J","id":"0042"}"#)
+        .assert()
+        .success();
+    assert!(dir.path().join("issues/open/42-j.md").is_file());
+}
+
+#[test]
+fn create_with_a_zero_padded_id_writes_it_without_padding() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "Seven", "--id", "007"])
+        .assert()
+        .success();
+    assert!(dir.path().join("issues/open/7-seven.md").is_file());
+    renga(&dir)
+        .args(["show", "7"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Seven"));
+    renga(&dir)
+        .args(["create", "Again", "--id", "7"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("issue 7 already exists"));
+}
+
 // ── migrate ───────────────────────────────────────────────────────────────────
 
 #[test]

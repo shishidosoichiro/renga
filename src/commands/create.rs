@@ -59,12 +59,7 @@ pub fn run(args: CreateArgs, ctx: &Context) -> Result<()> {
     let slug = input.slug.unwrap_or_else(|| make_slug(&input.title));
     let id = match input.id {
         Some(id) => {
-            let n: u64 = id
-                .parse()
-                .with_context(|| format!("invalid id '{}': must be a positive integer", id))?;
-            if n == 0 {
-                anyhow::bail!("invalid id '{}': must be a positive integer", id);
-            }
+            let id = canonical_id(&id)?;
             if !find_issue_files(&ctx.issues_dir, &id)?.is_empty() {
                 anyhow::bail!("issue {} already exists", id);
             }
@@ -199,6 +194,26 @@ fn ensure_no_cli_fields_with_json(args: &CreateArgs) -> Result<()> {
 
 fn default_priority() -> String {
     "medium".to_string()
+}
+
+/// The requested ID (from `--id` or the JSON `id`), written without zero
+/// padding.
+///
+/// Only ASCII digits are accepted, the same characters an ID in a file name
+/// may have, so `+5` is rejected rather than read as `5`. New issues are
+/// never zero-padded, so `007` becomes `7`.
+fn canonical_id(id: &str) -> Result<String> {
+    let invalid = || anyhow::anyhow!("invalid id '{id}': must be a positive integer");
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(invalid());
+    }
+    let n: u64 = id
+        .parse()
+        .map_err(|_| anyhow::anyhow!("invalid id '{id}': too large"))?;
+    if n == 0 {
+        return Err(invalid());
+    }
+    Ok(n.to_string())
 }
 
 fn validate_priority(priority: &str) -> Result<()> {

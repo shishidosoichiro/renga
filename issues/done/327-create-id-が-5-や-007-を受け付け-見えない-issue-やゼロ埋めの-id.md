@@ -1,11 +1,12 @@
 ---
 type: Issue
 schema_version: 1
-status: open
+status: done
 priority: high
 area: cli
 labels: [found_at:0.20.0]
 created_at: 2026-12-23T16:39:24+09:00
+closed_at: 2026-12-23T16:59:07+09:00
 ---
 
 # create --id が +5 や 007 を受け付け、見えない issue やゼロ埋めの ID を作る
