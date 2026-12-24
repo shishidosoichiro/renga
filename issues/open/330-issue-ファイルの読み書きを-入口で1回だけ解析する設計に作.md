@@ -67,3 +67,25 @@ v0.20.0 の後、issue ファイルの文字列処理のバグを1件ずつ直�
 - **`issues_dir` の値の検査**（#328 のレビューで見つかった）: `issues_dir: .` はプロジェクトの `README.md` を issues の README で上書きする。`~`・`null` は文字どおりの名前のディレクトリを作る。前後の空白が値に残る。`.renga.yml` を読めないときのエラーにパスが付かない
 
 - **#329 の修正で分かったこと**: `edit`・`update` は、done/ にあって frontmatter を読めない issue を開けない（`active_issue_at` が `explicit_frontmatter_status` のエラーを返す）。状態の遷移がエラーで止まるようになったので、直す手段はエディタでの直接編集だけになっている。BOM 付きのファイルのエラーは「no frontmatter」で、原因が分からない。CRLF を受け入れる対応は、#329 と同じリリースに入れる（Windows の `core.autocrlf=true` では issue がすべて CRLF になり、遷移がすべて失敗するため）
+
+## 決めたこと（宍戸さん、2026-12-24）
+
+- すでにその状態にある issue への遷移は、何もせず成功する（exit 0、ファイルは変えない）。`done 1 1` も成功する。置き場がずれていれば正しい場所へ移す
+- status が無い issue（キーが無い、または値が空）は、どのコマンドも status を推測しない。`update`・`migrate` は動かさずに警告し、`validate` が報告する。遷移コマンドは status を書くので直る
+- BOM 付きのファイルを受け入れる。書き戻すときも BOM を残す
+- `renga edit` は VISUAL→EDITOR→vi の順にエディタを選ぶ。値はシェルと同じ規則で分けて、直接起動する（Windows でも sh に頼らない）。終了コードが 0 でなければエラーにする
+
+## 作り直しの段階
+
+0. 今の挙動をテストで固める（#321）。CI を macOS・Windows でも回す
+1. `IssueDocument`（入口で1回だけ解析する型）と、書き出しの関数1つ。見出しを pulldown-cmark で判定する。CRLF・BOM を受け入れる。古い形式のタイトルは migrate で書き換える。この後で v0.21.0 のリリースを相談する
+2. 入口で `Parsed`/`Unparsed` に分け、走査を1本にする
+3. `IssueId` 型
+4. CLI と JSON の入力を1つの型にする
+5. 原子的な書き込みと、計画してから実行する書き込み
+6. 周辺（README の表のエスケープ、エディタの起動、`issues_dir` の検査）
+
+## 調べて分かったこと
+
+- pulldown-cmark 0.13 の `into_offset_iter` は、見出しの範囲を CommonMark どおりに返す。ただし引用やリストの中の `# ` も H1 として返すので、一番外の段だけを数える
+- yaml-edit 0.3.6 は CRLF の YAML をそのまま編集でき、足したキーの行も CRLF で書く。serde-saphyr は CRLF と BOM 付きの YAML を読める
