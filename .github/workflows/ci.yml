@@ -28,3 +28,18 @@ jobs:
           fail_ci_if_error: true
           token: ${{ secrets.CODECOV_TOKEN }}
       - run: cargo doc --no-deps
+
+  # The job above runs the tests on Linux while it measures coverage. File
+  # systems differ in ways the tests must cover (case-insensitive names on
+  # macOS and Windows, CRLF checkouts and no symlinks without privileges on
+  # Windows), so the tests also run there.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - run: rustup toolchain install --no-self-update
+      - run: cargo test
