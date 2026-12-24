@@ -24,6 +24,12 @@ fn renga(dir: &TempDir) -> Command {
     cmd
 }
 
+/// `path`, written with `/`, in the form renga prints it: with the
+/// platform's separator.
+fn native(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 /// `content` with the times renga records (`created_at`, `started_at`,
 /// `closed_at`) replaced by `<now>` when they fall within the last hour, so a
 /// test can compare a whole issue file. Times written by the test itself stay
@@ -703,7 +709,7 @@ fn done_moves_file_to_done_dir() {
         .args(["done", "1"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("done/1-todo.md"));
+        .stdout(predicate::str::contains(native("done/1-todo.md")));
 
     assert!(!dir.path().join("issues/open/1-todo.md").exists());
     assert!(dir.path().join("issues/done/1-todo.md").exists());
@@ -1074,7 +1080,7 @@ fn reopen_moves_from_done() {
         .args(["reopen", "1"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("issues/open/1-old.md"));
+        .stdout(predicate::str::contains(native("issues/open/1-old.md")));
 
     assert!(dir.path().join("issues/open/1-old.md").exists());
     assert!(!dir.path().join("issues/done/1-old.md").exists());
@@ -1110,7 +1116,9 @@ fn reopen_rewrites_a_done_issue_filed_under_open_in_place() {
         .args(["reopen", "1"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("issues/open/1-misfiled.md"));
+        .stdout(predicate::str::contains(native(
+            "issues/open/1-misfiled.md",
+        )));
 
     let content = fs::read_to_string(&path).unwrap();
 
@@ -2628,7 +2636,9 @@ fn a_dash_line_right_after_the_opening_one_closes_an_empty_frontmatter() {
         .args(["validate"])
         .assert()
         .failure()
-        .stdout(predicate::str::contains("open/1-marker.md: missing status"));
+        .stdout(predicate::str::contains(native(
+            "open/1-marker.md: missing status",
+        )));
     renga(&dir)
         .args(["done", "1"])
         .assert()
@@ -2715,9 +2725,9 @@ fn validate_auto_correct_moves_to_frontmatter_status_directory() {
         .args(["validate", "1", "--auto-correct"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(
+        .stdout(predicate::str::contains(native(
             "corrected: done/1-mismatch.md -> open/1-mismatch.md",
-        ));
+        )));
 
     assert!(dir.path().join("issues/open/1-mismatch.md").exists());
     assert!(!dir.path().join("issues/done/1-mismatch.md").exists());
@@ -3776,7 +3786,7 @@ fn update_from_json_stdin() {
         )
         .assert()
         .success()
-        .stdout(predicate::str::contains("issues/pending/1-task.md"));
+        .stdout(predicate::str::contains(native("issues/pending/1-task.md")));
 
     let content = fs::read_to_string(dir.path().join("issues/pending/1-task.md")).unwrap();
 
@@ -4201,7 +4211,7 @@ fn create_dir_creates_directory_with_readme() {
         .args(["create", "My Issue", "--dir=true"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("1-my-issue/README.md"));
+        .stdout(predicate::str::contains(native("1-my-issue/README.md")));
 
     let readme = dir.path().join("issues/open/1-my-issue/README.md");
     assert!(readme.exists());
@@ -4247,7 +4257,7 @@ fn update_dir_true_expands_file_to_directory() {
         .args(["update", "1", "--dir=true"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("1-task/README.md"));
+        .stdout(predicate::str::contains(native("1-task/README.md")));
 
     assert!(!dir.path().join("issues/open/1-task.md").exists());
     assert!(dir.path().join("issues/open/1-task/README.md").exists());
@@ -4296,7 +4306,7 @@ fn done_moves_directory_issue_to_done() {
         .args(["done", "1"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("done/1-task/README.md"));
+        .stdout(predicate::str::contains(native("done/1-task/README.md")));
 
     assert!(!dir.path().join("issues/open/1-task").exists());
     let readme = dir.path().join("issues/done/1-task/README.md");
@@ -4361,7 +4371,7 @@ fn update_status_moves_directory_issue() {
         .args(["update", "1", "--status", "pending"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("pending/1-task/README.md"));
+        .stdout(predicate::str::contains(native("pending/1-task/README.md")));
 
     assert!(!dir.path().join("issues/open/1-task").exists());
     assert!(dir.path().join("issues/pending/1-task/README.md").exists());
@@ -4614,7 +4624,9 @@ fn create_places_issue_under_area_when_group_by_configured() {
         .args(["create", "Task", "--area", "core"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("issues/core/open/1-task.md"));
+        .stdout(predicate::str::contains(native(
+            "issues/core/open/1-task.md",
+        )));
     assert!(dir.path().join("issues/core/open/1-task.md").exists());
     assert!(!dir.path().join("issues/open/1-task.md").exists());
 }
@@ -4842,8 +4854,8 @@ fn commands_on_one_id_refuse_an_id_used_by_files_in_different_areas() {
             .assert()
             .failure()
             .stderr(predicate::str::contains("ID 1 is used by 2 files"))
-            .stderr(predicate::str::contains("api/open/1-foo.md"))
-            .stderr(predicate::str::contains("core/open/1-foo.md"))
+            .stderr(predicate::str::contains(native("api/open/1-foo.md")))
+            .stderr(predicate::str::contains(native("core/open/1-foo.md")))
             .stderr(predicate::str::contains("renga validate 1"));
     }
 
@@ -5387,7 +5399,9 @@ fn create_uses_defaults_dir_from_config() {
         .args(["create", "Task"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("issues/open/1-task/README.md"));
+        .stdout(predicate::str::contains(native(
+            "issues/open/1-task/README.md",
+        )));
     assert!(dir.path().join("issues/open/1-task/README.md").exists());
 }
 
