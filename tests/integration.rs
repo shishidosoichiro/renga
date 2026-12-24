@@ -24,6 +24,39 @@ fn renga(dir: &TempDir) -> Command {
     cmd
 }
 
+/// `content` with the times renga records (`created_at`, `started_at`,
+/// `closed_at`) replaced by `<now>` when they fall within the last hour, so a
+/// test can compare a whole issue file. Times written by the test itself stay
+/// as they are.
+///
+/// The expected contents compared through this pin down the current output.
+/// That output still has a known bug, tracked in #330: a file ends with a
+/// blank line when `create` writes it without a body, or when `create` or
+/// `update --body -` takes a body from stdin that ends with a newline.
+fn masked(content: &str) -> String {
+    let now = jiff::Timestamp::now();
+    content
+        .split_inclusive('\n')
+        .map(|line| {
+            for field in ["created_at", "started_at", "closed_at"] {
+                let Some(value) = line.strip_prefix(field).and_then(|r| r.strip_prefix(": "))
+                else {
+                    continue;
+                };
+                let trimmed = value.trim_end_matches(['\r', '\n']);
+                let (value, end) = (trimmed, &value[trimmed.len()..]);
+                let recent = value.parse::<jiff::Timestamp>().is_ok_and(|t| {
+                    now.duration_since(t).abs() < jiff::SignedDuration::from_hours(1)
+                });
+                if recent {
+                    return format!("{field}: <now>{end}");
+                }
+            }
+            line.to_string()
+        })
+        .collect()
+}
+
 // ── project root ──────────────────────────────────────────────────────────────
 
 #[test]
@@ -65,10 +98,24 @@ fn create_writes_file() {
         .stdout(predicate::str::contains("1-my-issue.md"));
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-my-issue.md")).unwrap();
-    assert!(content.contains("schema_version: 1"));
-    assert!(content.contains("status: open"));
-    assert!(content.contains("area: core"));
-    assert!(content.contains("# My Issue"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area: core\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# My Issue\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -87,8 +134,25 @@ fn create_with_priority_and_body() {
         .success();
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-bug.md")).unwrap();
-    assert!(content.contains("priority: high"));
-    assert!(content.contains("details here"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: high\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Bug\n",
+            "\n",
+            "details here\n",
+        )
+    );
 }
 
 #[test]
@@ -248,7 +312,23 @@ fn create_adds_default_labels_before_given_labels_without_duplicates() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-defaulted.md")).unwrap();
-    assert!(content.contains("labels: [inbox, triage, bug]"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: [inbox, triage, bug]\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Defaulted\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -264,7 +344,23 @@ fn create_no_default_labels_skips_defaults() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-plain.md")).unwrap();
-    assert!(content.contains("labels: [bug]"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: [bug]\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Plain\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -286,9 +382,41 @@ fn create_json_applies_default_labels_unless_no_default_labels() {
         .assert()
         .success();
     let with = fs::read_to_string(dir.path().join("issues/open/1-with.md")).unwrap();
+    assert_eq!(
+        masked(&with),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: [inbox, bug]\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# With\n",
+            "\n",
+        )
+    );
     let without = fs::read_to_string(dir.path().join("issues/open/2-without.md")).unwrap();
-    assert!(with.contains("labels: [inbox, bug]"));
-    assert!(without.contains("labels: []"));
+    assert_eq!(
+        masked(&without),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Without\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -353,7 +481,23 @@ fn labels_with_yaml_syntax_are_quoted_and_stay_readable() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-odd.md")).unwrap();
-    assert!(content.contains("labels: ['#triage', 'a: b', 'x #y']"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: ['#triage', 'a: b', 'x #y']\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Odd\n",
+            "\n",
+        )
+    );
     renga(&dir)
         .args([
             "list", "--label", "a: b", "--label", "#triage", "--label", "x #y",
@@ -368,14 +512,46 @@ fn labels_with_yaml_syntax_are_quoted_and_stay_readable() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-odd.md")).unwrap();
-    assert!(content.contains("labels: ['#triage', 'x #y']"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: ['#triage', 'x #y']\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Odd\n",
+            "\n",
+        )
+    );
 
     renga(&dir)
         .args(["update", "1", "--label", ":x", "--label", "plain"])
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-odd.md")).unwrap();
-    assert!(content.contains("labels: [':x', plain]"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: [':x', plain]\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Odd\n",
+            "\n",
+        )
+    );
     renga(&dir).args(["validate"]).assert().success();
 }
 
@@ -439,7 +615,17 @@ fn update_can_remove_a_legacy_label_ending_with_star() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-legacy.md")).unwrap();
-    assert!(content.contains("labels: [keep]"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "status: open\n",
+            "labels: [keep]\n",
+            "---\n",
+            "\n",
+            "# Legacy\n",
+        )
+    );
 }
 
 #[test]
@@ -523,7 +709,25 @@ fn done_moves_file_to_done_dir() {
     assert!(dir.path().join("issues/done/1-todo.md").exists());
 
     let content = fs::read_to_string(dir.path().join("issues/done/1-todo.md")).unwrap();
-    assert!(content.contains("status: done"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: done\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "closed_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Todo\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -570,7 +774,22 @@ fn done_operates_on_misplaced_active_issue_with_warning() {
         ));
 
     let content = fs::read_to_string(dir.path().join("issues/done/1-misplaced.md")).unwrap();
-    assert!(content.contains("status: done"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "schema_version: 1\n",
+            "status: done\n",
+            "priority: medium\n",
+            "area: core\n",
+            "labels: []\n",
+            "closed_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Misplaced\n",
+        )
+    );
 }
 
 #[test]
@@ -612,7 +831,24 @@ fn pending_sets_status() {
     renga(&dir).args(["pending", "1"]).assert().success();
 
     let content = fs::read_to_string(dir.path().join("issues/pending/1-work.md")).unwrap();
-    assert!(content.contains("status: pending"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: pending\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Work\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -715,7 +951,25 @@ fn in_progress_sets_status() {
     renga(&dir).args(["in-progress", "1"]).assert().success();
 
     let content = fs::read_to_string(dir.path().join("issues/in-progress/1-work.md")).unwrap();
-    assert!(content.contains("status: in-progress"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: in-progress\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "started_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Work\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -826,7 +1080,24 @@ fn reopen_moves_from_done() {
     assert!(!dir.path().join("issues/done/1-old.md").exists());
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-old.md")).unwrap();
-    assert!(content.contains("status: open"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Old\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -842,7 +1113,11 @@ fn reopen_rewrites_a_done_issue_filed_under_open_in_place() {
         .stdout(predicate::str::contains("issues/open/1-misfiled.md"));
 
     let content = fs::read_to_string(&path).unwrap();
-    assert!(content.contains("status: open"), "{content}");
+
+    assert_eq!(
+        masked(&content),
+        concat!("---\n", "status: open\n", "---\n", "\n", "# Misfiled\n",)
+    );
 }
 
 #[test]
@@ -869,7 +1144,24 @@ fn reopen_pending_issue() {
     renga(&dir).args(["reopen", "1"]).assert().success();
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-blocked.md")).unwrap();
-    assert!(content.contains("status: open"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Blocked\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -880,7 +1172,25 @@ fn reopen_in_progress_issue() {
     renga(&dir).args(["reopen", "1"]).assert().success();
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-active.md")).unwrap();
-    assert!(content.contains("status: open"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "started_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Active\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -1370,7 +1680,24 @@ fn create_with_labels() {
         .success();
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("labels: [bug, urgent]"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: [bug, urgent]\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -1392,7 +1719,25 @@ fn create_with_milestone() {
         .success();
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("milestone: v1.0"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "milestone: v1.0\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 // ── info ──────────────────────────────────────────────────────────────────────
@@ -1468,7 +1813,26 @@ fn create_body_from_stdin() {
         .success();
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-my-issue.md")).unwrap();
-    assert!(content.contains("body from stdin"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# My Issue\n",
+            "\n",
+            "body from stdin\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -1484,12 +1848,26 @@ fn create_from_json_stdin() {
         .stdout(predicate::str::contains("1-json-issue.md"));
 
     let content = fs::read_to_string(dir.path().join("issues/open/1-json-issue.md")).unwrap();
-    assert!(content.contains("priority: high"));
-    assert!(content.contains("area: cli"));
-    assert!(content.contains("milestone: v1"));
-    assert!(content.contains("labels: [bug, urgent]"));
-    assert!(content.contains("# JSON Issue"));
-    assert!(content.contains("body from json"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: high\n",
+            "area: cli\n",
+            "labels: [bug, urgent]\n",
+            "milestone: v1\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# JSON Issue\n",
+            "\n",
+            "body from json\n",
+        )
+    );
 }
 
 #[test]
@@ -1830,7 +2208,23 @@ fn create_writes_type_as_first_frontmatter_key() {
     let dir = setup();
     renga(&dir).args(["create", "Typed"]).assert().success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-typed.md")).unwrap();
-    assert!(content.starts_with("---\ntype: Issue\nschema_version: 1\n"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Typed\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -1926,7 +2320,18 @@ fn migrate_relocates_and_adds_type_in_one_run() {
         .stdout(predicate::str::contains("Added type: Issue to 1 issue(s)."));
 
     let content = fs::read_to_string(dir.path().join("issues/pending/1-flat.md")).unwrap();
-    assert!(content.starts_with("---\ntype: Issue\nstatus: pending\n"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "status: pending\n",
+            "---\n",
+            "\n",
+            "# Flat\n",
+        )
+    );
 }
 
 #[test]
@@ -1990,7 +2395,21 @@ fn migrate_skips_collision() {
 
     // existing file in open/ must be preserved
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("Task (existing)"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: high\n",
+            "area: core\n",
+            "labels: []\n",
+            "---\n",
+            "\n",
+            "# Task (existing)\n",
+        )
+    );
 }
 
 #[test]
@@ -2325,7 +2744,23 @@ fn update_priority() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("priority: high"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: high\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2337,7 +2772,23 @@ fn update_area() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("area: core"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area: core\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2349,21 +2800,38 @@ fn update_milestone_adds_missing_field() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("milestone: v1"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "milestone: v1\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
 fn update_rejects_unparseable_frontmatter() {
     let dir = setup();
     let path = dir.path().join("issues/open/1-bad.md");
-    fs::write(&path, "---\nnot: valid: yaml: [\n---\n\n# Bad\n").unwrap();
+    let original = "---\nnot: valid: yaml: [\n---\n\n# Bad\n";
+    fs::write(&path, original).unwrap();
     renga(&dir)
         .args(["update", "1", "--milestone", "v1"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("invalid frontmatter"));
-    let content = fs::read_to_string(path).unwrap();
-    assert!(!content.contains("milestone: v1"));
+    assert_eq!(fs::read_to_string(path).unwrap(), original);
 }
 
 #[test]
@@ -2375,8 +2843,23 @@ fn update_labels() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("bug"));
-    assert!(content.contains("urgent"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: [bug, urgent]\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2388,7 +2871,24 @@ fn update_body() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("new body text"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+            "new body text\n",
+        )
+    );
 }
 
 #[test]
@@ -2424,7 +2924,24 @@ fn update_append_takes_text_that_starts_with_a_dash() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.ends_with("# Task\n\n- item\n"), "{content}");
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+            "- item\n",
+        )
+    );
 }
 
 #[test]
@@ -2437,7 +2954,24 @@ fn update_append_reads_stdin() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.ends_with("# Task\n\nfrom stdin\n"), "{content}");
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+            "from stdin\n",
+        )
+    );
 }
 
 #[test]
@@ -2475,7 +3009,24 @@ fn update_json_append() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.ends_with("# Task\n\nlog entry\n"), "{content}");
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+            "log entry\n",
+        )
+    );
 }
 
 #[test]
@@ -2506,8 +3057,26 @@ fn update_append_goes_last_after_other_fields() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/pending/1-task.md")).unwrap();
-    assert!(content.contains("status: pending"), "{content}");
-    assert!(content.ends_with("# New\n\nfirst\n\nlog\n"), "{content}");
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: pending\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# New\n",
+            "\n",
+            "first\n",
+            "\n",
+            "log\n",
+        )
+    );
 }
 
 #[test]
@@ -2522,7 +3091,24 @@ fn update_append_writes_to_a_directory_issue() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task/README.md")).unwrap();
-    assert!(content.ends_with("# Task\n\nlog\n"), "{content}");
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+            "log\n",
+        )
+    );
 }
 
 #[test]
@@ -2559,7 +3145,24 @@ fn update_title_keeps_one_blank_line_before_the_heading() {
         renga(&dir).args(["update", "1", title]).assert().success();
     }
     let content = fs::read_to_string(dir.path().join("issues/open/1-a.md")).unwrap();
-    assert!(content.ends_with("\n---\n\n# C\n\nb\n"), "{content}");
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# C\n",
+            "\n",
+            "b\n",
+        )
+    );
 }
 
 #[test]
@@ -2608,9 +3211,25 @@ fn update_accepts_a_title_with_a_body_that_has_only_a_subheading() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(
-        content.ends_with("---\n\n# New\n\n## Sub\n\nx\n"),
-        "{content}"
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# New\n",
+            "\n",
+            "## Sub\n",
+            "\n",
+            "x\n",
+        )
     );
 }
 
@@ -2634,9 +3253,28 @@ fn a_hash_line_inside_a_code_block_is_not_the_title() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(
-        content.ends_with(&format!("---\n\n# New\n\n{body}\n")),
-        "{content}"
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# New\n",
+            "\n",
+            "Steps:\n",
+            "\n",
+            "```sh\n",
+            "# install deps\n",
+            "make\n",
+            "```\n",
+        )
     );
 }
 
@@ -2649,8 +3287,23 @@ fn update_title_positional() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-old-title.md")).unwrap();
-    assert!(content.contains("# New Title"));
-    assert!(!content.contains("# Old Title"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# New Title\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2662,8 +3315,24 @@ fn update_body_preserves_existing_title() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-my-issue.md")).unwrap();
-    assert!(content.contains("# My Issue"));
-    assert!(content.contains("description without heading"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# My Issue\n",
+            "\n",
+            "description without heading\n",
+        )
+    );
 }
 
 #[test]
@@ -2675,8 +3344,24 @@ fn update_title_and_body_together() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-original.md")).unwrap();
-    assert!(content.contains("# Updated Title"));
-    assert!(content.contains("new body text"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Updated Title\n",
+            "\n",
+            "new body text\n",
+        )
+    );
 }
 
 #[test]
@@ -2688,8 +3373,24 @@ fn update_body_with_heading_uses_provided_heading() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-my-issue.md")).unwrap();
-    assert!(content.contains("# New Heading"));
-    assert!(!content.contains("# My Issue"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# New Heading\n",
+            "\n",
+            "body text\n",
+        )
+    );
 }
 
 #[test]
@@ -2704,8 +3405,23 @@ fn update_add_label() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("bug"));
-    assert!(content.contains("urgent"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: [bug, urgent]\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2720,8 +3436,23 @@ fn update_remove_label() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("bug"));
-    assert!(!content.contains("urgent"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: [bug]\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2753,7 +3484,23 @@ fn update_status_moves_file() {
     assert!(dir.path().join("issues/pending/1-task.md").exists());
     assert!(!dir.path().join("issues/open/1-task.md").exists());
     let content = fs::read_to_string(dir.path().join("issues/pending/1-task.md")).unwrap();
-    assert!(content.contains("status: pending"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: pending\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2771,7 +3518,23 @@ fn update_status_moves_done_issue_to_pending() {
     assert!(!dir.path().join("issues/done/1-task.md").exists());
     assert!(dir.path().join("issues/pending/1-task.md").exists());
     let content = fs::read_to_string(dir.path().join("issues/pending/1-task.md")).unwrap();
-    assert!(content.contains("status: pending"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: pending\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2793,7 +3556,21 @@ fn update_operates_on_misplaced_active_issue_with_warning() {
     // as a side effect (self-healing), so the file no longer sits under done/.
     assert!(!dir.path().join("issues/done/1-misplaced.md").exists());
     let content = fs::read_to_string(dir.path().join("issues/open/1-misplaced.md")).unwrap();
-    assert!(content.contains("assignee: alice"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area: core\n",
+            "labels: []\n",
+            "assignee: alice\n",
+            "---\n",
+            "\n",
+            "# Misplaced\n",
+        )
+    );
 }
 
 #[test]
@@ -2808,8 +3585,26 @@ fn update_can_edit_normal_done_issue() {
         .success();
 
     let content = fs::read_to_string(dir.path().join("issues/done/1-task.md")).unwrap();
-    assert!(content.contains("assignee: alice"));
-    assert!(content.contains("status: done"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: done\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "closed_at: <now>\n",
+            "assignee: alice\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2827,8 +3622,26 @@ fn update_can_edit_dir_based_done_issue() {
         .success();
 
     let content = fs::read_to_string(dir.path().join("issues/done/1-task/README.md")).unwrap();
-    assert!(content.contains("assignee: alice"));
-    assert!(content.contains("status: done"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: done\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "closed_at: <now>\n",
+            "assignee: alice\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2898,12 +3711,23 @@ fn update_body_preserves_frontmatter() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("area: core"));
-    assert!(content.contains("priority: high"));
-    assert!(content.contains("updated body"));
-    assert!(
-        !content.contains("area: core---"),
-        "frontmatter must not be corrupted"
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: high\n",
+            "area: core\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+            "updated body\n",
+        )
     );
 }
 
@@ -2917,7 +3741,25 @@ fn update_body_from_stdin() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("stdin body"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+            "stdin body\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -2937,14 +3779,26 @@ fn update_from_json_stdin() {
         .stdout(predicate::str::contains("issues/pending/1-task.md"));
 
     let content = fs::read_to_string(dir.path().join("issues/pending/1-task.md")).unwrap();
-    assert!(content.contains("priority: low"));
-    assert!(content.contains("area: core"));
-    assert!(content.contains("status: pending"));
-    assert!(content.contains("milestone: v2"));
-    assert!(content.contains("labels: [new, urgent]"));
-    assert!(content.contains("# JSON Title"));
-    assert!(content.contains("json body"));
-    assert!(!content.contains("old"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: pending\n",
+            "priority: low\n",
+            "area: core\n",
+            "labels: [new, urgent]\n",
+            "milestone: v2\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# JSON Title\n",
+            "\n",
+            "json body\n",
+        )
+    );
 }
 
 #[test]
@@ -3032,7 +3886,24 @@ fn create_with_assignee() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("assignee: alice"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "assignee: alice\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3040,7 +3911,23 @@ fn create_without_assignee_omits_field() {
     let dir = setup();
     renga(&dir).args(["create", "Task"]).assert().success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(!content.contains("assignee:"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3052,7 +3939,24 @@ fn update_sets_assignee() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("assignee: bob"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "assignee: bob\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3112,7 +4016,24 @@ fn create_json_with_assignee() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("assignee: alice"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "assignee: alice\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3127,7 +4048,23 @@ fn update_clears_assignee() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(!content.contains("assignee:"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3142,7 +4079,23 @@ fn update_clears_milestone() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(!content.contains("milestone:"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3155,7 +4108,24 @@ fn update_json_with_assignee() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(content.contains("assignee: charlie"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "assignee: charlie\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3171,7 +4141,23 @@ fn update_json_clears_assignee() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(!content.contains("assignee:"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3187,7 +4173,23 @@ fn update_json_clears_milestone() {
         .assert()
         .success();
     let content = fs::read_to_string(dir.path().join("issues/open/1-task.md")).unwrap();
-    assert!(!content.contains("milestone:"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 // ── directory-based issues ────────────────────────────────────────────────────
@@ -3204,8 +4206,23 @@ fn create_dir_creates_directory_with_readme() {
     let readme = dir.path().join("issues/open/1-my-issue/README.md");
     assert!(readme.exists());
     let content = fs::read_to_string(&readme).unwrap();
-    assert!(content.contains("status: open"));
-    assert!(content.contains("# My Issue"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# My Issue\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3285,7 +4302,24 @@ fn done_moves_directory_issue_to_done() {
     let readme = dir.path().join("issues/done/1-task/README.md");
     assert!(readme.exists());
     let content = fs::read_to_string(&readme).unwrap();
-    assert!(content.contains("status: done"));
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: done\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "closed_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
 }
 
 #[test]
@@ -3373,8 +4407,24 @@ fn validate_auto_correct_moves_directory_issue_to_correct_status() {
     // But frontmatter still says open — validate should correct it
     let readme = done_dir.join("README.md");
     let content = fs::read_to_string(&readme).unwrap();
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: medium\n",
+            "area:\n",
+            "labels: []\n",
+            "created_at: <now>\n",
+            "---\n",
+            "\n",
+            "# Task\n",
+            "\n",
+        )
+    );
     // leave frontmatter status as "open" (it was created as open)
-    assert!(content.contains("status: open"));
 
     renga(&dir)
         .args(["validate", "--auto-correct"])
@@ -4104,12 +5154,10 @@ fn frontmatter_comments_and_unknown_keys_survive_done_and_update() {
     renga(&dir).args(["done", "1"]).assert().success();
     let content = fs::read_to_string(dir.path().join("issues/done/1-notes.md")).unwrap();
     // `done` adds `closed_at` after the existing keys.
-    let (before, closed_at) = content.split_once("closed_at: ").unwrap();
     assert_eq!(
-        before,
-        "---\n# keep this\nstatus: done  # why\ncustom: value\nlabels: [a, b]\n"
+        masked(&content),
+        "---\n# keep this\nstatus: done  # why\ncustom: value\nlabels: [a, b]\nclosed_at: <now>\n---\n\n# Notes\n"
     );
-    assert!(closed_at.ends_with("\n---\n\n# Notes\n"), "{closed_at}");
 }
 
 #[test]
@@ -4288,7 +5336,22 @@ fn migrate_group_by_step_skips_destination_collision() {
         .stderr(predicate::str::contains("skipping"));
 
     let content = fs::read_to_string(dir.path().join("issues/core/open/1-task.md")).unwrap();
-    assert!(content.contains("Task (existing)"));
+
+    assert_eq!(
+        masked(&content),
+        concat!(
+            "---\n",
+            "type: Issue\n",
+            "schema_version: 1\n",
+            "status: open\n",
+            "priority: high\n",
+            "area: core\n",
+            "labels: []\n",
+            "---\n",
+            "\n",
+            "# Task (existing)\n",
+        )
+    );
     assert!(dir.path().join("issues/open/1-task.md").exists());
 }
 
