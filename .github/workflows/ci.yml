@@ -21,7 +21,7 @@ jobs:
           tool: cargo-llvm-cov
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo llvm-cov --lcov --output-path lcov.info
+      - run: cargo llvm-cov --no-fail-fast --lcov --output-path lcov.info
       - uses: codecov/codecov-action@v4
         with:
           files: lcov.info
@@ -42,4 +42,6 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
       - run: rustup toolchain install --no-self-update
-      - run: cargo test
+      # Without --no-fail-fast, a failing test binary stops the rest from
+      # running, which would hide their failures.
+      - run: cargo test --no-fail-fast
