@@ -6,4 +6,6 @@
 pub(crate) mod frontmatter;
 pub(crate) mod issue;
 pub(crate) mod label;
+#[cfg(test)]
+mod proptests;
 pub(crate) mod yaml;

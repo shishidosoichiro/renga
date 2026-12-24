@@ -115,7 +115,7 @@ Four concerns apply across modules: testability, error handling, backward compat
 **Tests use the real filesystem and the real binary; there are no mocks.**
 
 - **What runs for real.** `tests/integration.rs` runs the compiled `renga` binary with `assert_cmd` against a fresh temporary directory per test. Each command gets its working directory explicitly, so tests do not depend on the test runner's current directory.
-- **How the code is split.** Functions in `src/domain/` and `src/store/` have unit tests next to them. The domain is tested on strings; store functions that touch files are tested on temporary directories. Command handlers have no unit tests and are covered by the integration tests.
+- **How the code is split.** Functions in `src/domain/` and `src/store/` have unit tests next to them. The domain is tested on strings; store functions that touch files are tested on temporary directories. Command handlers have no unit tests and are covered by the integration tests. Property tests in `src/domain/proptests.rs` check what must hold for any input when issue files are read and edited; they live inside the crate because the functions they call are not public.
 - **How rare states are produced.** Tests write the files they need with `fs::write` before running renga: broken frontmatter, a file in the wrong status directory, two files with the same ID. They do not try to reach these states through renga commands.
 
 ### Error handling

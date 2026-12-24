@@ -44,6 +44,7 @@ yaml-edit = "0.3"
 tempfile = "3"
 assert_cmd = "2"
 predicates = "3"
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints.clippy]
 unwrap_used = "deny"
