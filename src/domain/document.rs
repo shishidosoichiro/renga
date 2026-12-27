@@ -190,7 +190,10 @@ impl<'a> IssueDocument<'a> {
             ));
         }
         if let Some(text) = &edit.body {
-            body = Some(format!("{}{nl}", self.newline.apply(text)));
+            body = Some(format!(
+                "{}{nl}",
+                trim_blank_lines(&self.newline.apply(text))
+            ));
         }
 
         let bom = if self.bom { BOM } else { "" };
@@ -221,17 +224,20 @@ impl<'a> IssueDocument<'a> {
     /// and the body, with `edit` applied.
     ///
     /// The file is written with LF line breaks, and line breaks in `title`
-    /// and `body` are written as LF too. `priority` is written as is, so the
-    /// caller checks it first.
+    /// and `body` are written as LF too. The body is written without its
+    /// leading and trailing blank lines (see [`trim_blank_lines`]); a blank
+    /// body leaves the heading as the last line. `priority` is written as
+    /// is, so the caller checks it first.
     pub(crate) fn new_file(
         priority: &str,
         title: &str,
         body: Option<&str>,
         edit: &DocumentEdit,
     ) -> Result<String> {
-        let body_section = match body {
-            Some(b) if !b.is_empty() => format!("\n{}\n", Newline::Lf.apply(b)),
-            _ => "\n".to_string(),
+        let body = body.map(|b| Newline::Lf.apply(b)).unwrap_or_default();
+        let body_section = match trim_blank_lines(&body) {
+            "" => String::new(),
+            b => format!("\n{b}\n"),
         };
         let heading = heading_line(&Newline::Lf.apply(title));
         let skeleton = format!(
@@ -291,9 +297,10 @@ impl DocumentEdit {
         self
     }
 
-    /// Replace the body. The new body is written as given, followed by a
-    /// newline. It replaces the body that a [`DocumentEdit::title`] in the
-    /// same edit wrote, title included.
+    /// Replace the body. The new body is written without its leading and
+    /// trailing blank lines (see [`trim_blank_lines`]), followed by a line
+    /// break. It replaces the body that a [`DocumentEdit::title`] in the same
+    /// edit wrote, title included.
     pub(crate) fn body(&mut self, body: impl Into<String>) -> &mut Self {
         self.body = Some(body.into());
         self
@@ -312,10 +319,13 @@ impl DocumentEdit {
 /// break after them.
 ///
 /// If no heading exists, prepends the heading line and a blank line to the
-/// body, ending each with `nl`.
+/// body, ending each with `nl`. An empty body becomes the heading line alone.
 fn replace_or_prepend_heading(body: &str, title: &str, nl: &str) -> String {
     let heading = heading_line(title);
     let Some(h) = title_heading(body) else {
+        if body.is_empty() {
+            return format!("{heading}{nl}");
+        }
         return format!("{heading}{nl}{nl}{body}");
     };
     let line_break = &body[h.lines.clone()][h.source(body).len()..];
@@ -329,15 +339,37 @@ fn replace_or_prepend_heading(body: &str, title: &str, nl: &str) -> String {
 /// Appends `text` to the end of `content`, after one blank line, with each
 /// line break written as `nl`.
 ///
-/// Leading and trailing line breaks of `text` and trailing line breaks of
-/// `content` are dropped, so repeated appends stay one blank line apart.
+/// The blank lines at the start and end of `text` (see [`trim_blank_lines`])
+/// and the line breaks at the end of `content` are dropped, so repeated
+/// appends stay one blank line apart.
 /// Everything before the end of `content` is kept byte for byte.
 fn append(content: &str, text: &str, nl: &str) -> String {
     format!(
         "{}{nl}{nl}{}{nl}",
         content.trim_end_matches(['\r', '\n']),
-        text.trim_matches(['\r', '\n'])
+        trim_blank_lines(text)
     )
+}
+
+/// `text` without the blank lines at its start and end, and without the
+/// line break at its end. A line that holds only spaces and tabs counts as
+/// blank. The first line that is kept keeps its indentation, so a body that
+/// starts with an indented code block stays one.
+///
+/// This is the one rule for text that renga writes into a body: the body of
+/// `create`, `update --body`, and `update --append`.
+pub(crate) fn trim_blank_lines(text: &str) -> &str {
+    // As in CommonMark, only spaces and tabs make a line blank.
+    let is_blank = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n');
+    let Some(first) = text.find(|c| !is_blank(c)) else {
+        return "";
+    };
+    let start = text[..first].rfind(['\r', '\n']).map_or(0, |i| i + 1);
+    let last = text.rfind(|c| !is_blank(c)).unwrap_or(first);
+    let end = text[last..]
+        .find(['\r', '\n'])
+        .map_or(text.len(), |i| last + i);
+    &text[start..end]
 }
 
 #[cfg(test)]
@@ -534,11 +566,35 @@ mod tests {
     }
 
     #[test]
+    fn append_drops_lines_of_spaces_and_tabs_around_the_text() {
+        assert_eq!(
+            append("---\na: 1\n---\n\nbody\n", " \t\n  more\n\t\n", "\n"),
+            "---\na: 1\n---\n\nbody\n\n  more\n"
+        );
+    }
+
+    #[test]
     fn append_to_body_keeps_inner_blank_lines_and_headings_of_the_text() {
         assert_eq!(
             append("---\na: 1\n---\n\nbody", "# Log\n\nline", "\n"),
             "---\na: 1\n---\n\nbody\n\n# Log\n\nline\n"
         );
+    }
+
+    #[test]
+    fn trim_blank_lines_drops_blank_lines_and_keeps_indentation() {
+        for (text, trimmed) in [
+            ("", ""),
+            (" \t\n\r\n", ""),
+            ("\n\n  a\n b  \n \n", "  a\n b  "),
+            ("\r\n    code\r\n\r\n", "    code"),
+            ("x", "x"),
+            ("a\n\n\nb", "a\n\n\nb"),
+            // Other whitespace does not make a line blank.
+            ("\u{3000}\nx\n\u{a0}", "\u{3000}\nx\n\u{a0}"),
+        ] {
+            assert_eq!(trim_blank_lines(text), trimmed, "{text:?}");
+        }
     }
 
     #[test]
@@ -555,8 +611,8 @@ mod tests {
             "---\ntype: Issue\nschema_version: 1\nstatus: open\npriority: low\narea:\nlabels: []\n---\n\n# T\n\nx\ny\nz\n"
         );
         assert_eq!(
-            IssueDocument::new_file("low", "T", Some(""), &DocumentEdit::default()).unwrap(),
-            "---\ntype: Issue\nschema_version: 1\nstatus: open\npriority: low\narea:\nlabels: []\n---\n\n# T\n\n"
+            IssueDocument::new_file("low", "T", Some(" \n\n"), &DocumentEdit::default()).unwrap(),
+            "---\ntype: Issue\nschema_version: 1\nstatus: open\npriority: low\narea:\nlabels: []\n---\n\n# T\n"
         );
     }
 

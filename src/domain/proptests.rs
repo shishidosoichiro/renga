@@ -13,7 +13,7 @@ use std::path::Path;
 use proptest::prelude::*;
 
 use crate::domain::{
-    document::{DocumentEdit, IssueDocument},
+    document::{trim_blank_lines, DocumentEdit, IssueDocument},
     issue::{title_or, Issue, Status},
     markdown::{heading_line, title_heading},
 };
@@ -62,6 +62,8 @@ const BODY: &[&str] = &[
     "===",
     "日本語",
     "\t# tab",
+    " ",
+    "\t",
 ];
 
 /// The frontmatter text, possibly empty.
@@ -340,5 +342,18 @@ proptest! {
             (Err(_), Err(_)) => {}
             (a, b) => prop_assert!(false, "{:?} vs {:?}", a.map(|_| ()), b.map(|_| ())),
         }
+    }
+
+    #[test]
+    fn trimming_blank_lines_keeps_the_inner_lines(text in "[ \ta\r\n]{0,16}") {
+        let trimmed = trim_blank_lines(&text);
+        prop_assert_eq!(trim_blank_lines(trimmed), trimmed);
+        prop_assert!(text.contains(trimmed));
+        let blank = |l: &str| l.trim_matches([' ', '\t']).is_empty();
+        let lines: Vec<&str> = trimmed.split(['\r', '\n']).collect();
+        if !trimmed.is_empty() {
+            prop_assert!(!blank(lines[0]) && !blank(lines[lines.len() - 1]), "{:?}", trimmed);
+        }
+        prop_assert!(!trimmed.ends_with(['\r', '\n']));
     }
 }

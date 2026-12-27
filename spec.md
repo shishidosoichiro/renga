@@ -141,7 +141,7 @@ stem if there is no heading or the heading has no text.
 
 Changing the title (`renga update <ID> <title>`) rewrites only the lines of
 that heading, as `# <title>`, and keeps their line break. A body without a
-heading gets `# <title>` and a blank line in front of it.
+heading gets `# <title>` and a blank line in front of it; an empty body becomes the heading line alone.
 
 Whenever renga writes a title (`create` and `update`) and the last word of the
 title is made only of `#` marks, as in `C #`, it adds ` #` after the title
@@ -210,9 +210,15 @@ or field flags; `<ID>` remains the issue selector.
 becomes the title, and a title (the positional argument or the JSON `title`
 field) cannot be passed with it. `--append` adds text to the end of the file
 instead, after one blank line, and leaves the frontmatter and the existing body
-unchanged.
-Newlines at the start and end of the text are dropped. Text that holds only
-whitespace is rejected. `--body` and `--append` cannot be combined.
+unchanged. Text that holds only whitespace is rejected. `--body` and `--append`
+cannot be combined.
+
+A body that renga writes — the body of `create`, `--body`, and `--append` —
+loses the blank lines at its start and end, and ends with one line break. As in
+CommonMark, a line that holds only spaces and tabs counts as blank. The first
+line kept keeps its indentation, so a body that starts with an indented code
+block stays one. When renga writes a body that is only the title, the file ends
+with the title line.
 
 Passing an empty string to `--milestone` or `--assignee` removes the field from
 frontmatter entirely (e.g. `renga update 1 --assignee ''`).

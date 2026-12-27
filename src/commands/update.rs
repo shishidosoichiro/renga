@@ -6,8 +6,8 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
 use crate::{
-    cli::UpdateArgs, commands::now_rfc3339, domain::document::DocumentEdit,
-    domain::document::IssueDocument, domain::label::validate_label,
+    cli::UpdateArgs, commands::now_rfc3339, domain::document::trim_blank_lines,
+    domain::document::DocumentEdit, domain::document::IssueDocument, domain::label::validate_label,
     domain::label::validate_label_chars, domain::markdown::heading_line,
     domain::markdown::title_heading, store::find::find_editable_issue, store::find::parse_issue,
     store::find::read_issue_file, store::layout::validate_area_for_group_by,
@@ -150,7 +150,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
                         format!("# {stem}")
                     }),
             };
-            format!("{heading}\n\n{body_text}")
+            format!("{heading}\n\n{}", trim_blank_lines(body_text))
         };
         edit.body(body_with_title);
     }

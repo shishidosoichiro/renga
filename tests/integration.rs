@@ -34,11 +34,6 @@ fn native(path: &str) -> String {
 /// `closed_at`) replaced by `<now>` when they fall within the last hour, so a
 /// test can compare a whole issue file. Times written by the test itself stay
 /// as they are.
-///
-/// The expected contents compared through this pin down the current output.
-/// That output still has a known bug, tracked in #330: a file ends with a
-/// blank line when `create` writes it without a body, or when `create` or
-/// `update --body -` takes a body from stdin that ends with a newline.
 fn masked(content: &str) -> String {
     let now = jiff::Timestamp::now();
     content
@@ -119,7 +114,6 @@ fn create_writes_file() {
             "---\n",
             "\n",
             "# My Issue\n",
-            "\n",
         )
     );
 }
@@ -332,7 +326,6 @@ fn create_adds_default_labels_before_given_labels_without_duplicates() {
             "---\n",
             "\n",
             "# Defaulted\n",
-            "\n",
         )
     );
 }
@@ -364,7 +357,6 @@ fn create_no_default_labels_skips_defaults() {
             "---\n",
             "\n",
             "# Plain\n",
-            "\n",
         )
     );
 }
@@ -402,7 +394,6 @@ fn create_json_applies_default_labels_unless_no_default_labels() {
             "---\n",
             "\n",
             "# With\n",
-            "\n",
         )
     );
     let without = fs::read_to_string(dir.path().join("issues/open/2-without.md")).unwrap();
@@ -420,7 +411,6 @@ fn create_json_applies_default_labels_unless_no_default_labels() {
             "---\n",
             "\n",
             "# Without\n",
-            "\n",
         )
     );
 }
@@ -501,7 +491,6 @@ fn labels_with_yaml_syntax_are_quoted_and_stay_readable() {
             "---\n",
             "\n",
             "# Odd\n",
-            "\n",
         )
     );
     renga(&dir)
@@ -532,7 +521,6 @@ fn labels_with_yaml_syntax_are_quoted_and_stay_readable() {
             "---\n",
             "\n",
             "# Odd\n",
-            "\n",
         )
     );
 
@@ -555,7 +543,6 @@ fn labels_with_yaml_syntax_are_quoted_and_stay_readable() {
             "---\n",
             "\n",
             "# Odd\n",
-            "\n",
         )
     );
     renga(&dir).args(["validate"]).assert().success();
@@ -731,7 +718,6 @@ fn done_moves_file_to_done_dir() {
             "---\n",
             "\n",
             "# Todo\n",
-            "\n",
         )
     );
 }
@@ -852,7 +838,6 @@ fn pending_sets_status() {
             "---\n",
             "\n",
             "# Work\n",
-            "\n",
         )
     );
 }
@@ -973,7 +958,6 @@ fn in_progress_sets_status() {
             "---\n",
             "\n",
             "# Work\n",
-            "\n",
         )
     );
 }
@@ -1101,7 +1085,6 @@ fn reopen_moves_from_done() {
             "---\n",
             "\n",
             "# Old\n",
-            "\n",
         )
     );
 }
@@ -1167,7 +1150,6 @@ fn reopen_pending_issue() {
             "---\n",
             "\n",
             "# Blocked\n",
-            "\n",
         )
     );
 }
@@ -1196,7 +1178,6 @@ fn reopen_in_progress_issue() {
             "---\n",
             "\n",
             "# Active\n",
-            "\n",
         )
     );
 }
@@ -1703,7 +1684,6 @@ fn create_with_labels() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -1743,7 +1723,6 @@ fn create_with_milestone() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -1838,7 +1817,6 @@ fn create_body_from_stdin() {
             "# My Issue\n",
             "\n",
             "body from stdin\n",
-            "\n",
         )
     );
 }
@@ -2230,7 +2208,6 @@ fn create_writes_type_as_first_frontmatter_key() {
             "---\n",
             "\n",
             "# Typed\n",
-            "\n",
         )
     );
 }
@@ -2768,7 +2745,6 @@ fn update_priority() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -2796,7 +2772,6 @@ fn update_area() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -2825,7 +2800,6 @@ fn update_milestone_adds_missing_field() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -2867,7 +2841,6 @@ fn update_labels() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -3311,7 +3284,6 @@ fn update_title_positional() {
             "---\n",
             "\n",
             "# New Title\n",
-            "\n",
         )
     );
 }
@@ -3418,6 +3390,70 @@ fn update_body_finds_its_heading_as_commonmark_reads_it() {
 }
 
 #[test]
+fn update_body_drops_blank_lines_around_the_text() {
+    let dir = setup();
+    renga(&dir).args(["create", "T"]).assert().success();
+    let path = dir.path().join("issues/open/1-t.md");
+    for (body, expected) in [
+        ("\n \n# H\n\ntext\n\t\n\n", "# H\n\ntext\n"),
+        ("\n    code\n\n", "# H\n\n    code\n"),
+        ("  \n\n", "# H\n"),
+    ] {
+        renga(&dir)
+            .args(["update", "1", "--body", body])
+            .assert()
+            .success();
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(
+            content.ends_with(&format!("---\n\n{expected}")),
+            "{body:?}: {content:?}"
+        );
+    }
+}
+
+#[test]
+fn create_drops_blank_lines_around_the_body() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "A", "--body", "\n \t\n    code\n\n"])
+        .assert()
+        .success();
+    renga(&dir)
+        .args(["create", "--json"])
+        .write_stdin(r#"{"title": "B", "body": "\n\nb\n \n"}"#)
+        .assert()
+        .success();
+    let a = fs::read_to_string(dir.path().join("issues/open/1-a.md")).unwrap();
+    assert!(a.ends_with("---\n\n# A\n\n    code\n"), "{a:?}");
+    let b = fs::read_to_string(dir.path().join("issues/open/2-b.md")).unwrap();
+    assert!(b.ends_with("---\n\n# B\n\nb\n"), "{b:?}");
+}
+
+#[test]
+fn update_title_keeps_a_body_of_spaces() {
+    let dir = setup();
+    let path = dir.path().join("issues/open/1-t.md");
+    fs::write(&path, "---\nstatus: open\n---\n\n   \n").unwrap();
+    renga(&dir).args(["update", "1", "New"]).assert().success();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "---\nstatus: open\n---\n\n# New\n\n   \n"
+    );
+}
+
+#[test]
+fn update_title_on_a_file_without_a_body_writes_only_the_heading() {
+    let dir = setup();
+    let path = dir.path().join("issues/open/1-t.md");
+    fs::write(&path, "---\nstatus: open\n---\n").unwrap();
+    renga(&dir).args(["update", "1", "New"]).assert().success();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "---\nstatus: open\n---\n\n# New\n"
+    );
+}
+
+#[test]
 fn update_title_and_body_together() {
     let dir = setup();
     renga(&dir).args(["create", "Original"]).assert().success();
@@ -3519,7 +3555,6 @@ fn update_add_label() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -3550,7 +3585,6 @@ fn update_remove_label() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -3598,7 +3632,6 @@ fn update_status_moves_file() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -3632,7 +3665,6 @@ fn update_status_moves_done_issue_to_pending() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -3702,7 +3734,6 @@ fn update_can_edit_normal_done_issue() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -3739,7 +3770,6 @@ fn update_can_edit_dir_based_done_issue() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -3857,7 +3887,6 @@ fn update_body_from_stdin() {
             "# Task\n",
             "\n",
             "stdin body\n",
-            "\n",
         )
     );
 }
@@ -4001,7 +4030,6 @@ fn create_with_assignee() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4025,7 +4053,6 @@ fn create_without_assignee_omits_field() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4054,7 +4081,6 @@ fn update_sets_assignee() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4131,7 +4157,6 @@ fn create_json_with_assignee() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4162,7 +4187,6 @@ fn update_clears_assignee() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4193,7 +4217,6 @@ fn update_clears_milestone() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4223,7 +4246,6 @@ fn update_json_with_assignee() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4255,7 +4277,6 @@ fn update_json_clears_assignee() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4287,7 +4308,6 @@ fn update_json_clears_milestone() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4320,7 +4340,6 @@ fn create_dir_creates_directory_with_readme() {
             "---\n",
             "\n",
             "# My Issue\n",
-            "\n",
         )
     );
 }
@@ -4417,7 +4436,6 @@ fn done_moves_directory_issue_to_done() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
 }
@@ -4521,7 +4539,6 @@ fn validate_auto_correct_moves_directory_issue_to_correct_status() {
             "---\n",
             "\n",
             "# Task\n",
-            "\n",
         )
     );
     // leave frontmatter status as "open" (it was created as open)
