@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use anyhow::{Context as _, Result};
 
 use crate::{
-    domain::frontmatter::frontmatter_has_type, domain::frontmatter::insert_type_field,
+    domain::document::DocumentEdit, domain::document::IssueDocument,
     domain::frontmatter::ISSUE_TYPE, store::find::collect_issue_files,
     store::find::legacy_flat_issue_files, store::find::parse_issue, store::find::read_issue_file,
     store::find::scan_issue_files, store::layout::canonical_status_dir,
@@ -150,10 +150,13 @@ pub fn run(ctx: &Context) -> Result<()> {
     for path in collect_issue_files(&ctx.issues_dir) {
         let content =
             read_issue_file(&path).with_context(|| format!("reading {}", path.display()))?;
-        if frontmatter_has_type(&content) != Some(false) {
+        let Ok(doc) = IssueDocument::parse(&content) else {
+            continue;
+        };
+        if doc.has_type_key() != Some(false) {
             continue;
         }
-        let updated = match insert_type_field(&content) {
+        let updated = match doc.edit(DocumentEdit::default().insert_type()) {
             Ok(updated) => updated,
             Err(e) => {
                 eprintln!("warning: skipping {} — {e:#}", path.display());

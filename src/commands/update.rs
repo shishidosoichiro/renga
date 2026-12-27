@@ -6,12 +6,10 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
 use crate::{
-    cli::UpdateArgs, commands::now_rfc3339, domain::frontmatter::remove_frontmatter_field,
-    domain::frontmatter::require_frontmatter, domain::frontmatter::set_frontmatter_field,
-    domain::frontmatter::set_frontmatter_labels, domain::frontmatter::set_status_and_times,
-    domain::issue::first_heading, domain::issue::replace_or_prepend_heading,
-    domain::label::validate_label, domain::label::validate_label_chars,
-    store::find::find_editable_issue, store::find::parse_issue, store::find::read_issue_file,
+    cli::UpdateArgs, commands::now_rfc3339, domain::document::DocumentEdit,
+    domain::document::IssueDocument, domain::issue::first_heading, domain::label::validate_label,
+    domain::label::validate_label_chars, store::find::find_editable_issue,
+    store::find::parse_issue, store::find::read_issue_file,
     store::layout::validate_area_for_group_by, store::write::convert_dir_to_flat,
     store::write::convert_flat_to_dir, store::write::relocate_issue, store::Context,
     store::FbimError,
@@ -74,37 +72,39 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         };
     }
 
-    let mut content = read_issue_file(&path)?;
-    parse_issue(&path, &content)?;
+    let content = read_issue_file(&path)?;
+    let issue = parse_issue(&path, &content)?;
+    let doc = IssueDocument::parse_at(&path, &content)?;
 
+    let mut edit = DocumentEdit::default();
     if let Some(priority) = &input.priority {
-        content = set_frontmatter_field(&content, "priority", priority)?;
+        edit.set("priority", priority.as_str());
     }
     if let Some(area) = &input.area {
-        content = set_frontmatter_field(&content, "area", area)?;
+        edit.set("area", area.as_str());
     }
     if let Some(status) = &input.status {
-        content = set_status_and_times(&content, status.parse()?, &now_rfc3339())?;
+        edit.status(status.parse()?, now_rfc3339());
     }
     if let Some(milestone) = &input.milestone {
-        content = if milestone.is_empty() {
-            remove_frontmatter_field(&content, "milestone")?
+        if milestone.is_empty() {
+            edit.remove("milestone");
         } else {
-            set_frontmatter_field(&content, "milestone", milestone)?
-        };
+            edit.set("milestone", milestone.as_str());
+        }
     }
     if let Some(assignee) = &input.assignee {
-        content = if assignee.is_empty() {
-            remove_frontmatter_field(&content, "assignee")?
+        if assignee.is_empty() {
+            edit.remove("assignee");
         } else {
-            set_frontmatter_field(&content, "assignee", assignee)?
-        };
+            edit.set("assignee", assignee.as_str());
+        }
     }
-    if let Some(labels) = &input.labels {
+    let mut labels = input.labels.clone();
+    if let Some(labels) = &labels {
         for l in labels {
             validate_label(l)?;
         }
-        content = set_frontmatter_labels(&content, labels)?;
     }
     if !input.add_labels.is_empty() || !input.remove_labels.is_empty() {
         for l in &input.add_labels {
@@ -113,42 +113,51 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         for l in &input.remove_labels {
             validate_label_chars(l)?;
         }
-        let issue = parse_issue(&path, &content)?;
-        let mut labels = issue.labels.clone();
+        let mut merged = labels.unwrap_or(issue.labels);
         for l in &input.add_labels {
-            if !labels.contains(l) {
-                labels.push(l.clone());
+            if !merged.contains(l) {
+                merged.push(l.clone());
             }
         }
-        labels.retain(|l| !input.remove_labels.contains(l));
-        content = set_frontmatter_labels(&content, &labels)?;
+        merged.retain(|l| !input.remove_labels.contains(l));
+        labels = Some(merged);
+    }
+    if let Some(labels) = labels {
+        edit.labels(labels);
     }
     if let Some(new_title) = &input.title {
-        let (fm_str, body) = require_frontmatter(&path, &content)?;
-        // The body starts with the blank line(s) after the closing `---`. Drop
-        // them so exactly one blank line is written back, instead of one more
-        // on every rename.
-        let new_body = replace_or_prepend_heading(body.trim_start_matches('\n'), new_title);
-        content = format!("---\n{fm_str}\n---\n\n{new_body}");
+        edit.title(new_title.as_str());
     }
     if let Some(body_text) = &input.body {
-        let (fm_str, existing_body) = require_frontmatter(&path, &content)?;
+        // A body without a `# ` heading keeps the title: the new one when
+        // `--title` is given too, otherwise the current heading, or one made
+        // from the file name.
         let body_with_title = if has_heading(body_text) {
             body_text.clone()
         } else {
-            let existing_heading = first_heading(existing_body)
-                .map(|l| l.to_string())
-                .unwrap_or_else(|| {
-                    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("issue");
-                    format!("# {stem}")
-                });
-            format!("{existing_heading}\n\n{body_text}")
+            let heading = match &input.title {
+                // Only the first line of a title that holds a line break
+                // becomes the heading, as when the heading is read back.
+                Some(title) => format!("# {title}\n")
+                    .lines()
+                    .next()
+                    .unwrap_or("# ")
+                    .to_string(),
+                None => first_heading(doc.body())
+                    .map(|l| l.to_string())
+                    .unwrap_or_else(|| {
+                        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("issue");
+                        format!("# {stem}")
+                    }),
+            };
+            format!("{heading}\n\n{body_text}")
         };
-        content = format!("---\n{fm_str}\n---\n\n{body_with_title}\n");
+        edit.body(body_with_title);
     }
     if let Some(text) = &input.append {
-        content = append_to_body(&content, text);
+        edit.append(text.as_str());
     }
+    let content = doc.edit(&edit)?;
 
     // Always relocate to the canonical (area, status) directory. This is a
     // no-op write-in-place when the issue is already there, and also
@@ -234,19 +243,6 @@ fn read_text_arg(arg: Option<String>, what: &str) -> Result<Option<String>> {
         }
         _ => Ok(arg),
     }
-}
-
-/// Appends `text` to the end of `content`, after one blank line.
-///
-/// Leading and trailing newlines of `text` and trailing newlines of `content`
-/// are dropped, so repeated appends stay one blank line apart. Everything
-/// before the end of `content` is kept byte for byte.
-fn append_to_body(content: &str, text: &str) -> String {
-    format!(
-        "{}\n\n{}\n",
-        content.trim_end_matches('\n'),
-        text.trim_matches('\n')
-    )
 }
 
 fn ensure_no_cli_fields_with_json(args: &UpdateArgs) -> Result<()> {
@@ -338,41 +334,4 @@ fn validate_input(input: &UpdateInput, group_by: &[String]) -> Result<()> {
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn append_to_body_adds_text_after_one_blank_line() {
-        assert_eq!(
-            append_to_body("---\na: 1\n---\n\n# T\n\nbody\n", "more"),
-            "---\na: 1\n---\n\n# T\n\nbody\n\nmore\n"
-        );
-    }
-
-    #[test]
-    fn append_to_body_after_a_frontmatter_with_no_body() {
-        assert_eq!(
-            append_to_body("---\na: 1\n---\n", "more"),
-            "---\na: 1\n---\n\nmore\n"
-        );
-    }
-
-    #[test]
-    fn append_to_body_drops_extra_newlines_around_the_join() {
-        assert_eq!(
-            append_to_body("---\na: 1\n---\n\nbody\n\n\n", "\n\nmore\n\n"),
-            "---\na: 1\n---\n\nbody\n\nmore\n"
-        );
-    }
-
-    #[test]
-    fn append_to_body_keeps_inner_blank_lines_and_headings_of_the_text() {
-        assert_eq!(
-            append_to_body("---\na: 1\n---\n\nbody", "# Log\n\nline"),
-            "---\na: 1\n---\n\nbody\n\n# Log\n\nline\n"
-        );
-    }
 }

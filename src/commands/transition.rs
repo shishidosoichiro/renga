@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result};
 use crate::{
     commands::now_rfc3339,
     domain::{
-        frontmatter::set_status_and_times,
+        document::{DocumentEdit, IssueDocument},
         issue::{Issue, Status},
     },
     store::find::{find_active_issue, parse_issue, read_issue_file},
@@ -83,7 +83,7 @@ pub(super) struct Transition {
 }
 
 /// Set `status` for a status transition and record when it happened (see
-/// [`set_status_and_times`]).
+/// [`FieldEdit::Status`](crate::domain::frontmatter::FieldEdit::Status)).
 ///
 /// Fails without touching the file when the file cannot be read as an
 /// issue (for example an unknown `priority`, or no frontmatter at all), or
@@ -102,7 +102,8 @@ pub(super) fn set_status_for_transition(
     };
     // The parse error already names the file.
     let before = parse_issue(path, content).map_err(fail)?;
-    let content = set_status_and_times(content, status, now)
+    let content = IssueDocument::parse_at(path, content)
+        .and_then(|doc| doc.edit(DocumentEdit::default().status(status, now)))
         .with_context(|| format!("cannot update the frontmatter of {}", path.display()))
         .map_err(fail)?;
     let after = parse_issue(path, &content).map_err(fail)?;

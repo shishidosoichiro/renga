@@ -3,6 +3,7 @@
 //! Nothing here touches files, the clock, the environment, or the terminal
 //! (see the Layers section of ARCHITECTURE.md).
 
+pub(crate) mod document;
 pub(crate) mod frontmatter;
 pub(crate) mod issue;
 pub(crate) mod label;

@@ -13,8 +13,8 @@ use std::path::Path;
 use proptest::prelude::*;
 
 use crate::domain::{
-    frontmatter::{set_frontmatter_field, set_status_and_times, split_frontmatter},
-    issue::{first_heading, replace_or_prepend_heading, Issue, Status},
+    document::{DocumentEdit, IssueDocument},
+    issue::{first_heading, Issue, Status},
 };
 
 const NOW: &str = "2026-12-18T09:00:00+09:00";
@@ -108,39 +108,59 @@ fn status() -> impl Strategy<Value = Status> {
         .prop_filter("renga does not write unknown", |s| *s != Status::Unknown)
 }
 
+fn edited(content: &str, edit: &DocumentEdit) -> anyhow::Result<String> {
+    IssueDocument::parse(content)?.edit(edit)
+}
+
+fn set_status(content: &str, status: Status) -> anyhow::Result<String> {
+    edited(content, DocumentEdit::default().status(status, NOW))
+}
+
+fn set_milestone(content: &str, value: &str) -> anyhow::Result<String> {
+    edited(content, DocumentEdit::default().set("milestone", value))
+}
+
+fn set_title(content: &str, title: &str) -> anyhow::Result<String> {
+    edited(content, DocumentEdit::default().title(title))
+}
+
+fn parse(content: &str) -> anyhow::Result<Issue> {
+    let doc = IssueDocument::parse(content)?;
+    Issue::from_document("1".into(), Path::new("1-t.md"), &doc, "t")
+}
+
 /// The frontmatter lines of `content`, leaving out those that start with one
 /// of `edited`.
 fn other_lines<'a>(content: &'a str, edited: &[&str]) -> Vec<&'a str> {
-    let (fm, _) = split_frontmatter(content).unwrap_or(("", ""));
+    let fm = IssueDocument::parse(content).map_or("", |d| d.frontmatter());
     fm.lines()
         .filter(|l| !edited.iter().any(|k| l.starts_with(&format!("{k}:"))))
         .collect()
 }
 
 fn read(content: &str) -> Result<Issue, TestCaseError> {
-    Issue::parse("1".into(), Path::new("1-t.md"), content, "t")
-        .map_err(|e| TestCaseError::fail(format!("{e:#}\n{content:?}")))
+    parse(content).map_err(|e| TestCaseError::fail(format!("{e:#}\n{content:?}")))
 }
 
 proptest! {
     #[test]
     fn reading_any_text_does_not_panic(text in any::<String>()) {
-        let _ = split_frontmatter(&text);
+        let _ = IssueDocument::parse(&text);
         let _ = first_heading(&text);
-        let _ = Issue::parse("1".into(), Path::new("1-t.md"), &text, "t");
-        let _ = set_status_and_times(&text, Status::Done, NOW);
-        let _ = set_frontmatter_field(&text, "milestone", "v1");
-        let _ = replace_or_prepend_heading(&text, "T");
+        let _ = parse(&text);
+        let _ = set_status(&text, Status::Done);
+        let _ = set_milestone(&text, "v1");
+        let _ = set_title(&text, "T");
     }
 
     #[test]
     fn reading_and_editing_an_issue_file_does_not_panic(content in any_issue_file()) {
-        let _ = split_frontmatter(&content);
+        let _ = IssueDocument::parse(&content);
         let _ = first_heading(&content);
-        let _ = Issue::parse("1".into(), Path::new("1-t.md"), &content, "t");
-        let _ = set_status_and_times(&content, Status::Done, NOW);
-        let _ = set_frontmatter_field(&content, "milestone", "v1");
-        let _ = replace_or_prepend_heading(&content, "T");
+        let _ = parse(&content);
+        let _ = set_status(&content, Status::Done);
+        let _ = set_milestone(&content, "v1");
+        let _ = set_title(&content, "T");
     }
 
     #[test]
@@ -148,7 +168,7 @@ proptest! {
         (content, _, body) in issue_file(),
         status in status(),
     ) {
-        if let Ok(updated) = set_status_and_times(&content, status, NOW) {
+        if let Ok(updated) = set_status(&content, status) {
             prop_assert!(updated.starts_with("---\n"), "{updated:?}");
             prop_assert!(updated.ends_with(&format!("\n---\n{body}")), "{updated:?}");
             prop_assert_eq!(read(&updated)?.status, status);
@@ -162,7 +182,7 @@ proptest! {
         (content, _, body) in issue_file(),
         value in "[ -~]{0,12}",
     ) {
-        if let Ok(updated) = set_frontmatter_field(&content, "milestone", &value) {
+        if let Ok(updated) = set_milestone(&content, &value) {
             prop_assert!(updated.ends_with(&format!("\n---\n{body}")), "{updated:?}");
             prop_assert_eq!(read(&updated)?.milestone, Some(value));
             let edited = ["milestone"];
@@ -175,8 +195,8 @@ proptest! {
         (content, _, _) in issue_file(),
         status in status(),
     ) {
-        if let Ok(once) = set_status_and_times(&content, status, NOW) {
-            let twice = set_status_and_times(&once, status, NOW);
+        if let Ok(once) = set_status(&content, status) {
+            let twice = set_status(&once, status);
             prop_assert_eq!(twice.ok(), Some(once));
         }
     }
@@ -186,17 +206,20 @@ proptest! {
         (content, _, _) in issue_file(),
         value in "[ -~]{0,12}",
     ) {
-        if let Ok(once) = set_frontmatter_field(&content, "milestone", &value) {
-            let twice = set_frontmatter_field(&once, "milestone", &value);
+        if let Ok(once) = set_milestone(&content, &value) {
+            let twice = set_milestone(&once, &value);
             prop_assert_eq!(twice.ok(), Some(once));
         }
     }
 
     #[test]
-    fn a_set_title_is_the_first_heading(body in body(), title in "\\PC{1,12}") {
-        let updated = replace_or_prepend_heading(&body, &title);
+    fn a_set_title_is_the_first_heading((content, _, _) in issue_file(), title in "\\PC{1,12}") {
+        let updated = set_title(&content, &title).map_err(|e| TestCaseError::fail(format!("{e:#}")))?;
+        let body = IssueDocument::parse(&updated)
+            .map_err(|e| TestCaseError::fail(format!("{e}\n{updated:?}")))?
+            .body();
         let expected = format!("# {title}");
-        prop_assert_eq!(first_heading(&updated), Some(expected.as_str()));
+        prop_assert_eq!(first_heading(body), Some(expected.as_str()));
     }
 
     #[test]
@@ -205,10 +228,28 @@ proptest! {
         // does not end with a newline as it is, but replacing the heading
         // adds the newline, so the second call differs. Until it is fixed,
         // only bodies that end with a newline are tried.
+        fm in frontmatter(),
         body in body().prop_map(|b| if b.is_empty() || b.ends_with('\n') { b } else { b + "\n" }),
         title in "[ -~]{1,20}",
     ) {
-        let once = replace_or_prepend_heading(&body, &title);
-        prop_assert_eq!(replace_or_prepend_heading(&once, &title), once);
+        let content = format!("---\n{fm}---\n{body}");
+        let once = set_title(&content, &title).map_err(|e| TestCaseError::fail(format!("{e:#}")))?;
+        prop_assert_eq!(set_title(&once, &title).ok(), Some(once));
+    }
+
+    #[test]
+    fn one_edit_with_several_changes_is_the_same_as_one_change_at_a_time(
+        (content, _, _) in issue_file(),
+        status in status(),
+        title in "[ -~]{1,20}",
+        text in "[ -~\n]{0,20}",
+    ) {
+        let mut all = DocumentEdit::default();
+        all.status(status, NOW).title(title.as_str()).append(text.as_str());
+        let together = edited(&content, &all);
+        let one_at_a_time = set_status(&content, status)
+            .and_then(|c| set_title(&c, &title))
+            .and_then(|c| edited(&c, DocumentEdit::default().append(text.as_str())));
+        prop_assert_eq!(together.ok(), one_at_a_time.ok());
     }
 }

@@ -3375,6 +3375,24 @@ fn update_title_and_body_together() {
 }
 
 #[test]
+fn update_title_with_a_line_break_and_a_body_without_heading_keeps_the_first_line() {
+    // Only the first line of such a title reaches the heading. Titles with a
+    // line break are to be refused (#330); until then this pins down what
+    // renga writes.
+    let dir = setup();
+    renga(&dir).args(["create", "Original"]).assert().success();
+    for (title, heading) in [("A\nB", "# A\n"), ("A\r", "# A\n"), ("\nX", "# \n")] {
+        renga(&dir)
+            .args(["update", "1", title, "--body", "text"])
+            .assert()
+            .success();
+        let content = fs::read_to_string(dir.path().join("issues/open/1-original.md")).unwrap();
+        let body = content.split_once("---\n\n").unwrap().1;
+        assert_eq!(body, format!("{heading}\ntext\n"), "{title:?}");
+    }
+}
+
+#[test]
 fn update_body_with_heading_uses_provided_heading() {
     let dir = setup();
     renga(&dir).args(["create", "My Issue"]).assert().success();

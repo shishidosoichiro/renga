@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{frontmatter::require_frontmatter, yaml::from_yaml};
+use crate::domain::{document::IssueDocument, yaml::from_yaml};
 
 /// Status of an issue.
 ///
@@ -178,7 +178,7 @@ pub struct Issue {
     /// Title extracted from the first `# Heading` line in the body.
     ///
     /// The title lives only in the body — not in frontmatter.
-    /// Falls back to the `fallback_title` that the caller of [`Issue::parse`]
+    /// Falls back to the `fallback_title` that the caller of [`Issue::from_document`]
     /// passes in when no heading is found.
     pub title: String,
     /// Raw file content, preserved for display and in-place updates.
@@ -186,19 +186,18 @@ pub struct Issue {
 }
 
 impl Issue {
-    /// Parse an issue from the content of its file.
+    /// Read an issue from the text of its file.
     ///
     /// The ID and the title to use when the body has no `# ` heading come
     /// from the file name, which only the store reads, so the caller passes
     /// them in. `path` is kept on the issue and named in error messages.
-    pub(crate) fn parse(
+    pub(crate) fn from_document(
         id: String,
         path: &Path,
-        content: &str,
+        doc: &IssueDocument<'_>,
         fallback_title: &str,
     ) -> Result<Self> {
-        let (fm_str, body) = require_frontmatter(path, content)?;
-        let fm: FrontmatterRaw = from_yaml(fm_str)
+        let fm: FrontmatterRaw = from_yaml(doc.frontmatter())
             .with_context(|| format!("invalid frontmatter in {}", path.display()))?;
 
         Ok(Issue {
@@ -214,8 +213,8 @@ impl Issue {
             created_at: fm.created_at,
             started_at: fm.started_at,
             closed_at: fm.closed_at,
-            title: title_or(body, fallback_title),
-            raw_content: content.to_string(),
+            title: title_or(doc.body(), fallback_title),
+            raw_content: doc.text().to_string(),
         })
     }
 }
@@ -223,9 +222,9 @@ impl Issue {
 /// The `status` written in the frontmatter of `content`, or `None` when the
 /// key is absent or its value is empty. `path` is named in error messages.
 pub(crate) fn frontmatter_status(path: &Path, content: &str) -> Result<Option<Status>> {
-    let (fm_str, _) = require_frontmatter(path, content)?;
-    let fm: FrontmatterRaw =
-        from_yaml(fm_str).with_context(|| format!("invalid frontmatter in {}", path.display()))?;
+    let doc = IssueDocument::parse_at(path, content)?;
+    let fm: FrontmatterRaw = from_yaml(doc.frontmatter())
+        .with_context(|| format!("invalid frontmatter in {}", path.display()))?;
     Ok(fm.status)
 }
 
@@ -238,23 +237,6 @@ pub(crate) fn title_or(body: &str, fallback: &str) -> String {
     } else {
         t
     }
-}
-
-/// Replace the first `# Heading` line in `body` (see [`first_heading`]) with
-/// `# {title}`.
-///
-/// If no heading exists, prepends `# {title}\n\n` to the body.
-pub fn replace_or_prepend_heading(body: &str, title: &str) -> String {
-    let heading = format!("# {title}");
-    let Some(index) = heading_index(body) else {
-        return format!("{heading}\n\n{body}");
-    };
-    let mut out = String::with_capacity(body.len() + heading.len());
-    for (i, line) in body.lines().enumerate() {
-        out.push_str(if i == index { &heading } else { line });
-        out.push('\n');
-    }
-    out
 }
 
 /// The first `# ` heading line of `body`, skipping fenced code blocks.
@@ -277,7 +259,7 @@ pub(crate) fn first_heading(body: &str) -> Option<&str> {
 ///
 /// Containers such as lists and block quotes are not tracked, so a fence inside
 /// one is treated as if it stood at the top level.
-fn heading_index(body: &str) -> Option<usize> {
+pub(crate) fn heading_index(body: &str) -> Option<usize> {
     let mut fence: Option<(char, usize)> = None;
     for (i, line) in body.lines().enumerate() {
         let run = fence_run(line);
@@ -371,18 +353,6 @@ mod tests {
     }
 
     #[test]
-    fn replace_or_prepend_heading_skips_code_blocks() {
-        assert_eq!(
-            replace_or_prepend_heading("```\n# c\n```\n\n# Old\n", "New"),
-            "```\n# c\n```\n\n# New\n"
-        );
-        assert_eq!(
-            replace_or_prepend_heading("```\n# c\n```\n", "T"),
-            "# T\n\n```\n# c\n```\n"
-        );
-    }
-
-    #[test]
     fn extract_title_strips_legacy_line_number_prefix() {
         assert_eq!(extract_title("# 123:   Old title\n"), "Old title");
         assert_eq!(extract_title("# 123 Old title\n"), "123 Old title");
@@ -393,7 +363,8 @@ mod tests {
         let content = format!(
             "---\nstatus: done\ncreated_at: {T1}\nstarted_at: {T1}\nclosed_at: {T2}\n---\n\n# T\n"
         );
-        let issue = Issue::parse("1".to_string(), Path::new("1-t.md"), &content, "t").unwrap();
+        let doc = IssueDocument::parse(&content).unwrap();
+        let issue = Issue::from_document("1".to_string(), Path::new("1-t.md"), &doc, "t").unwrap();
         assert_eq!(issue.created_at.as_deref(), Some(T1));
         assert_eq!(issue.started_at.as_deref(), Some(T1));
         assert_eq!(issue.closed_at.as_deref(), Some(T2));
@@ -421,18 +392,6 @@ mod tests {
         assert_eq!("low".parse::<Priority>().unwrap(), Priority::Low);
         assert_eq!(Priority::Unknown.to_string(), "-");
         assert_eq!("-".parse::<Priority>().unwrap(), Priority::Unknown);
-    }
-
-    #[test]
-    fn replace_or_prepend_heading_replaces_or_adds_the_title() {
-        assert_eq!(
-            replace_or_prepend_heading("# Old\n\nbody\n", "New"),
-            "# New\n\nbody\n"
-        );
-        assert_eq!(
-            replace_or_prepend_heading("no heading\n", "Title"),
-            "# Title\n\nno heading\n"
-        );
     }
 
     #[test]

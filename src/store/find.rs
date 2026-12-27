@@ -7,7 +7,7 @@ use walkdir::{DirEntry, WalkDir};
 
 use crate::{
     domain::{
-        frontmatter::split_frontmatter,
+        document::IssueDocument,
         issue::{frontmatter_status, title_or, Issue, Priority, Status},
     },
     store::layout::{
@@ -53,7 +53,8 @@ impl StatusDirectoryMismatch {
 /// Parse an issue from the content of the file at `path`, reading its ID and
 /// fallback title from the file name.
 pub(crate) fn parse_issue(path: &Path, content: &str) -> Result<Issue> {
-    Issue::parse(extract_id(path), path, content, &file_stem_title(path))
+    let doc = IssueDocument::parse_at(path, content)?;
+    Issue::from_document(extract_id(path), path, &doc, &file_stem_title(path))
 }
 
 /// Read the issue file at `path` as text.
@@ -408,8 +409,8 @@ pub fn all_issues(
         let issue = match parse_issue(&path, &content) {
             Ok(i) => i,
             Err(_) => {
-                let title_src = split_frontmatter(&content)
-                    .map(|(_, b)| b)
+                let title_src = IssueDocument::parse(&content)
+                    .map(|d| d.body())
                     .unwrap_or(&content);
                 Issue {
                     schema_version: None,

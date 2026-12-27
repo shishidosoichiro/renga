@@ -6,10 +6,10 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 
 use crate::{
-    cli::CreateArgs, commands::now_rfc3339, domain::frontmatter::set_frontmatter_field,
-    domain::frontmatter::set_frontmatter_labels, domain::frontmatter::CREATED_AT,
-    domain::frontmatter::ISSUE_TYPE, domain::label::validate_label, store::find::find_issue_files,
-    store::find::next_id, store::layout::make_slug, store::layout::validate_area_for_group_by,
+    cli::CreateArgs, commands::now_rfc3339, domain::document::DocumentEdit,
+    domain::document::IssueDocument, domain::frontmatter::CREATED_AT,
+    domain::label::validate_label, store::find::find_issue_files, store::find::next_id,
+    store::layout::make_slug, store::layout::validate_area_for_group_by,
     store::write::create_issue, store::Context,
 };
 
@@ -68,28 +68,23 @@ pub fn run(args: CreateArgs, ctx: &Context) -> Result<()> {
         None => next_id(&ctx.issues_dir)?,
     };
 
-    let body_section = match input.body.as_deref() {
-        Some(b) if !b.is_empty() => format!("\n{b}\n"),
-        _ => "\n".to_string(),
-    };
-
-    // Only `priority` (already validated) is formatted into the skeleton; every
-    // free-form value goes through the YAML editor so it is quoted as needed.
-    let mut content = format!(
-        "---\ntype: {ISSUE_TYPE}\nschema_version: 1\nstatus: open\npriority: {}\narea:\nlabels: []\n---\n\n# {}\n{}",
-        input.priority, input.title, body_section
-    );
+    // Only `priority` (already validated) is written into the skeleton as is;
+    // every free-form value goes through the YAML editor so it is quoted as
+    // needed.
+    let mut edit = DocumentEdit::default();
     if !input.area.is_empty() {
-        content = set_frontmatter_field(&content, "area", &input.area)?;
+        edit.set("area", input.area.as_str());
     }
-    content = set_frontmatter_labels(&content, &labels)?;
+    edit.labels(labels);
     if let Some(m) = &input.milestone {
-        content = set_frontmatter_field(&content, "milestone", m)?;
+        edit.set("milestone", m.as_str());
     }
     if let Some(a) = &input.assignee {
-        content = set_frontmatter_field(&content, "assignee", a)?;
+        edit.set("assignee", a.as_str());
     }
-    content = set_frontmatter_field(&content, CREATED_AT, &now_rfc3339())?;
+    edit.set(CREATED_AT, now_rfc3339());
+    let content =
+        IssueDocument::new_file(&input.priority, &input.title, input.body.as_deref(), &edit)?;
 
     let open_dir = super::canonical_dir(ctx, &input.area, "open");
     let path = create_issue(&open_dir, &format!("{id}-{slug}"), use_dir, &content)?;
