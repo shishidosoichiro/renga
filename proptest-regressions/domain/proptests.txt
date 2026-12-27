@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc ea8bfd5b2a0c431ee5b75bf93b06466e27c7493a14cc3ded2e89fa9797d1233b # shrinks to (content, _, _) = ("---\n---\n", "", ""), title = "\\!"
 cc b6f39dee3f34950cd13ad9ac74db5a7b21570c95c6d0e070aa8ef9c6ead3124e # shrinks to (content, _, _) = ("---\n---\n", "", ""), title = "#"
+cc d013981061deee912aad3d2a04d446658caf130e699f6d3422c51bdb5170a1f4 # shrinks to fm = "", body = "\r\n", title = "a"
+cc 78e93569c03ecfb018b0c5890640b6433c5c8f128e7df5708e70d451030f3927 # shrinks to content = "---\nnote: |\n  first\n  ---\n---\n", status = Open, title = "a", text = "a\r\r\na"

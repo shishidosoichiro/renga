@@ -93,7 +93,9 @@ impl FieldEdit {
 }
 
 /// Apply `edits` in order to the frontmatter text `fm` and return the edited
-/// text, which ends with a newline.
+/// text, which ends with a line break: `nl` when `fm` ends without one, and
+/// otherwise the line break yaml-edit writes, which follows the lines of
+/// `fm`.
 ///
 /// The frontmatter is edited through a lossless YAML syntax tree, so only the
 /// values that the edits touch change: comments, key order, and the
@@ -102,14 +104,14 @@ impl FieldEdit {
 ///
 /// Fails when the frontmatter is not valid YAML, repeats a key, or holds no
 /// keys, and when the edited text would be refused by the same check.
-pub(crate) fn edit_yaml(fm: &str, edits: &[FieldEdit]) -> Result<String> {
+pub(crate) fn edit_yaml(fm: &str, edits: &[FieldEdit], nl: &str) -> Result<String> {
     // Refuse to edit frontmatter that is not valid YAML or repeats a key:
     // with a key written twice, it is unclear which one an edit should
     // change. This check is stricter than the reader, which reads past a
     // repeated key that `FrontmatterRaw` does not name.
     from_yaml_without_repeated_keys::<IgnoredAny>(fm)
         .map_err(|e| anyhow::anyhow!("frontmatter is not valid YAML: {e}"))?;
-    let file = yaml_edit::YamlFile::from_str(&format!("{fm}\n"))
+    let file = yaml_edit::YamlFile::from_str(&format!("{fm}{nl}"))
         .map_err(|e| anyhow::anyhow!("frontmatter is not valid YAML: {e}"))?;
     let mapping = file
         .documents()
@@ -122,7 +124,7 @@ pub(crate) fn edit_yaml(fm: &str, edits: &[FieldEdit]) -> Result<String> {
 
     let mut fm = file.to_string();
     if !fm.ends_with('\n') {
-        fm.push('\n');
+        fm.push_str(nl);
     }
     // Never write what the same strict check would refuse. yaml-edit before
     // 0.3.6 rendered some values invalidly (e.g. a string with a line break
@@ -413,7 +415,6 @@ mod tests {
             "---\n# only a comment\n---\n\n# T\n",
             "---\n---\n\n# T\n",
             "---\nstatus: open\n\n# no closing fence\n",
-            "---\r\nstatus: open\r\n---\r\n\r\n# T\r\n",
             "# no frontmatter\n",
         ] {
             assert!(set_field(content, "status", "done").is_err());

@@ -24,23 +24,57 @@ pub(crate) enum DocumentError {
     /// The text starts with a `---` line, but no later line closes it.
     #[error("frontmatter has no closing `---` line")]
     Unclosed,
-    /// The text starts with a `---` line that ends in CRLF.
-    #[error("frontmatter with CRLF line endings cannot be read")]
+}
+
+/// The line break a file uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Newline {
+    /// `\n`
+    Lf,
+    /// `\r\n`
     Crlf,
 }
 
+impl Newline {
+    fn as_str(self) -> &'static str {
+        match self {
+            Newline::Lf => "\n",
+            Newline::Crlf => "\r\n",
+        }
+    }
+
+    /// `text` with every line break, LF, CRLF, or CR alone, written as this
+    /// one.
+    fn apply(self, text: &str) -> String {
+        let lf = text.replace("\r\n", "\n").replace('\r', "\n");
+        match self {
+            Newline::Lf => lf,
+            Newline::Crlf => lf.replace('\n', "\r\n"),
+        }
+    }
+}
+
+/// The byte order mark that some editors put at the start of a file.
+const BOM: &str = "\u{feff}";
+
 /// The text of an issue file, split into its frontmatter and its body.
 ///
-/// The frontmatter starts after a `---` line at the very start of the text
-/// and ends at the next line that is exactly `---`; the body is what follows.
-/// A closing `---` at the end of the text with no newline after it leaves the
-/// body empty. A `---` line right after the opening one closes an empty
-/// frontmatter. A line that only starts with `---`, such as `----` or `--- `
-/// with a trailing space, does not close the frontmatter.
+/// The text may start with a byte order mark. The frontmatter starts after a
+/// `---` line at the very start of the text and ends at the next line that is
+/// exactly `---`; the body is what follows. A line may end in LF or CRLF, and
+/// the line break of the opening `---` line is the one renga writes when it
+/// edits the file. A closing `---` at the end of the text with no line break
+/// after it leaves the body empty. A `---` line right after the opening one
+/// closes an empty frontmatter. A line that only starts with `---`, such as
+/// `----` or `--- ` with a trailing space, does not close the frontmatter.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct IssueDocument<'a> {
     text: &'a str,
-    /// The frontmatter, without the `---` lines and without the newline
+    /// Whether the text starts with a byte order mark.
+    bom: bool,
+    /// The line break of the opening `---` line.
+    newline: Newline,
+    /// The frontmatter, without the `---` lines and without the line break
     /// before the closing one.
     frontmatter: &'a str,
     /// The text from the closing `---` line to the end.
@@ -50,26 +84,46 @@ pub(crate) struct IssueDocument<'a> {
 impl<'a> IssueDocument<'a> {
     /// Split `text` into its frontmatter and its body.
     pub(crate) fn parse(text: &'a str) -> Result<Self, DocumentError> {
-        let Some(rest) = text.strip_prefix("---\n") else {
-            return Err(if text.starts_with("---\r\n") {
-                DocumentError::Crlf
-            } else {
-                DocumentError::Missing
-            });
+        let (bom, rest) = match text.strip_prefix(BOM) {
+            Some(rest) => (true, rest),
+            None => (false, text),
         };
-        let (frontmatter, closing) = if rest == "---" || rest.starts_with("---\n") {
-            ("", rest)
-        } else if let Some(pos) = rest.find("\n---\n") {
-            (&rest[..pos], &rest[pos + 1..])
+        let (newline, rest) = if let Some(rest) = rest.strip_prefix("---\n") {
+            (Newline::Lf, rest)
+        } else if let Some(rest) = rest.strip_prefix("---\r\n") {
+            (Newline::Crlf, rest)
         } else {
-            let fm = rest.strip_suffix("\n---").ok_or(DocumentError::Unclosed)?;
-            (fm, &rest[fm.len() + 1..])
+            return Err(DocumentError::Missing);
         };
-        Ok(IssueDocument {
-            text,
-            frontmatter,
-            closing,
-        })
+
+        // Look at each line in turn for the closing `---` line.
+        let mut start = 0;
+        loop {
+            let end = rest[start..].find('\n').map(|i| start + i);
+            let line = match end {
+                Some(end) => rest[start..end]
+                    .strip_suffix('\r')
+                    .unwrap_or(&rest[start..end]),
+                None => &rest[start..],
+            };
+            if line == "---" {
+                let before = &rest[..start];
+                let frontmatter = before
+                    .strip_suffix('\n')
+                    .map_or(before, |b| b.strip_suffix('\r').unwrap_or(b));
+                return Ok(IssueDocument {
+                    text,
+                    bom,
+                    newline,
+                    frontmatter,
+                    closing: &rest[start..],
+                });
+            }
+            match end {
+                Some(end) => start = end + 1,
+                None => return Err(DocumentError::Unclosed),
+            }
+        }
     }
 
     /// Like [`IssueDocument::parse`], but the error names `path`.
@@ -82,7 +136,7 @@ impl<'a> IssueDocument<'a> {
         self.text
     }
 
-    /// The frontmatter, without the `---` lines and without the newline
+    /// The frontmatter, without the `---` lines and without the line break
     /// before the closing one.
     pub(crate) fn frontmatter(&self) -> &'a str {
         self.frontmatter
@@ -90,7 +144,11 @@ impl<'a> IssueDocument<'a> {
 
     /// The text after the closing `---` line.
     pub(crate) fn body(&self) -> &'a str {
-        self.closing.strip_prefix("---\n").unwrap_or("")
+        let after = &self.closing["---".len()..];
+        after
+            .strip_prefix("\r\n")
+            .or_else(|| after.strip_prefix('\n'))
+            .unwrap_or("")
     }
 
     /// Whether the frontmatter declares a `type` key; see [`has_type_key`].
@@ -106,38 +164,54 @@ impl<'a> IssueDocument<'a> {
     /// title or the body changes, the file is written as the frontmatter, one
     /// blank line, and the body.
     ///
+    /// A byte order mark at the start is kept. The lines `edit` writes
+    /// outside the frontmatter end with the line break of the opening `---`
+    /// line, and so do the line breaks inside the title, body, and appended
+    /// text that `edit` brings. Lines added to the frontmatter end the way
+    /// yaml-edit finds the frontmatter's lines ending, which is the same line
+    /// break unless the file mixes the two.
+    ///
     /// Fails when the frontmatter must change but cannot be edited (see
     /// [`edit_yaml`]).
     pub(crate) fn edit(&self, edit: &DocumentEdit) -> Result<String> {
+        let nl = self.newline.as_str();
         let new_frontmatter = if edit.fields.is_empty() {
             None
         } else {
-            Some(edit_yaml(self.frontmatter, &edit.fields)?)
+            Some(edit_yaml(self.frontmatter, &edit.fields, nl)?)
         };
 
         let mut body = None;
         if let Some(title) = &edit.title {
             body = Some(replace_or_prepend_heading(
-                self.body().trim_start_matches('\n'),
-                title,
+                self.body().trim_start_matches(['\r', '\n']),
+                &self.newline.apply(title),
+                nl,
             ));
         }
         if let Some(text) = &edit.body {
-            body = Some(format!("{text}\n"));
+            body = Some(format!("{}{nl}", self.newline.apply(text)));
         }
 
+        let bom = if self.bom { BOM } else { "" };
         let content = match (body, &new_frontmatter) {
             (Some(body), Some(fm)) => {
-                let fm = fm.strip_suffix('\n').unwrap_or(fm);
-                format!("---\n{fm}\n---\n\n{body}")
+                // In a file that mixes line breaks, yaml-edit may end the
+                // frontmatter with either one.
+                let fm = fm
+                    .strip_suffix('\n')
+                    .map_or(fm.as_str(), |f| f.strip_suffix('\r').unwrap_or(f));
+                format!("{bom}---{nl}{fm}{nl}---{nl}{nl}{body}")
             }
-            (Some(body), None) => format!("---\n{}\n---\n\n{body}", self.frontmatter),
-            (None, Some(fm)) => format!("---\n{fm}{}", self.closing),
+            (Some(body), None) => {
+                format!("{bom}---{nl}{}{nl}---{nl}{nl}{body}", self.frontmatter)
+            }
+            (None, Some(fm)) => format!("{bom}---{nl}{fm}{}", self.closing),
             (None, None) => self.text.to_string(),
         };
 
         Ok(match &edit.append {
-            Some(text) => append(&content, text),
+            Some(text) => append(&content, &self.newline.apply(text), nl),
             None => content,
         })
     }
@@ -146,7 +220,9 @@ impl<'a> IssueDocument<'a> {
     /// open`, `priority`, an empty `area`, and empty `labels`, then the title
     /// and the body, with `edit` applied.
     ///
-    /// `priority` is written as is, so the caller checks it first.
+    /// The file is written with LF line breaks, and line breaks in `title`
+    /// and `body` are written as LF too. `priority` is written as is, so the
+    /// caller checks it first.
     pub(crate) fn new_file(
         priority: &str,
         title: &str,
@@ -154,10 +230,10 @@ impl<'a> IssueDocument<'a> {
         edit: &DocumentEdit,
     ) -> Result<String> {
         let body_section = match body {
-            Some(b) if !b.is_empty() => format!("\n{b}\n"),
+            Some(b) if !b.is_empty() => format!("\n{}\n", Newline::Lf.apply(b)),
             _ => "\n".to_string(),
         };
-        let heading = heading_line(title);
+        let heading = heading_line(&Newline::Lf.apply(title));
         let skeleton = format!(
             "---\ntype: {ISSUE_TYPE}\nschema_version: 1\nstatus: open\npriority: {priority}\narea:\nlabels: []\n---\n\n{heading}\n{body_section}"
         );
@@ -236,11 +312,11 @@ impl DocumentEdit {
 /// break after them.
 ///
 /// If no heading exists, prepends the heading line and a blank line to the
-/// body.
-fn replace_or_prepend_heading(body: &str, title: &str) -> String {
+/// body, ending each with `nl`.
+fn replace_or_prepend_heading(body: &str, title: &str, nl: &str) -> String {
     let heading = heading_line(title);
     let Some(h) = title_heading(body) else {
-        return format!("{heading}\n\n{body}");
+        return format!("{heading}{nl}{nl}{body}");
     };
     let line_break = &body[h.lines.clone()][h.source(body).len()..];
     format!(
@@ -250,16 +326,17 @@ fn replace_or_prepend_heading(body: &str, title: &str) -> String {
     )
 }
 
-/// Appends `text` to the end of `content`, after one blank line.
+/// Appends `text` to the end of `content`, after one blank line, with each
+/// line break written as `nl`.
 ///
-/// Leading and trailing newlines of `text` and trailing newlines of `content`
-/// are dropped, so repeated appends stay one blank line apart. Everything
-/// before the end of `content` is kept byte for byte.
-fn append(content: &str, text: &str) -> String {
+/// Leading and trailing line breaks of `text` and trailing line breaks of
+/// `content` are dropped, so repeated appends stay one blank line apart.
+/// Everything before the end of `content` is kept byte for byte.
+fn append(content: &str, text: &str, nl: &str) -> String {
     format!(
-        "{}\n\n{}\n",
-        content.trim_end_matches('\n'),
-        text.trim_matches('\n')
+        "{}{nl}{nl}{}{nl}",
+        content.trim_end_matches(['\r', '\n']),
+        text.trim_matches(['\r', '\n'])
     )
 }
 
@@ -303,10 +380,6 @@ mod tests {
         let path = Path::new("issues/open/1-t.md");
         for (content, message) in [
             ("# T\n", "no frontmatter in issues/open/1-t.md"),
-            (
-                "---\r\nstatus: open\r\n---\r\n",
-                "frontmatter with CRLF line endings cannot be read in issues/open/1-t.md",
-            ),
             (
                 "---\nstatus: open\n\n# T\n",
                 "frontmatter has no closing `---` line in issues/open/1-t.md",
@@ -362,9 +435,84 @@ mod tests {
     }
 
     #[test]
+    fn parse_reads_crlf_line_breaks_and_a_byte_order_mark() {
+        for (content, fm, body) in [
+            ("---\r\na: 1\r\n---\r\n\r\n# T\r\n", "a: 1", "\r\n# T\r\n"),
+            ("\u{feff}---\na: 1\n---\n# T\n", "a: 1", "# T\n"),
+            ("---\r\na: 1\r\n---", "a: 1", ""),
+            ("---\r\n---\r\n# T", "", "# T"),
+            // A file may mix line breaks; any line that is `---` closes.
+            ("---\na: 1\r\n---\r\nb", "a: 1", "b"),
+        ] {
+            assert_eq!(split(content), Some((fm, body)), "{content:?}");
+        }
+        assert_eq!(split("---\r\na: 1\r\n--- \r\n"), None);
+        assert_eq!(split("x\u{feff}---\na: 1\n---\n"), None);
+    }
+
+    #[test]
+    fn edits_keep_crlf_line_breaks_and_a_byte_order_mark() {
+        let doc =
+            IssueDocument::parse("\u{feff}---\r\nstatus: open\r\n---\r\n\r\n# Old\r\n").unwrap();
+        let mut edit = DocumentEdit::default();
+        edit.status(Status::Done, "t")
+            .set("milestone", "v1")
+            .title("New")
+            .append("a\nb\r\n");
+        assert_eq!(
+            doc.edit(&edit).unwrap(),
+            "\u{feff}---\r\nstatus: done\r\nclosed_at: t\r\nmilestone: v1\r\n---\r\n\r\n# New\r\n\r\na\r\nb\r\n"
+        );
+        assert_eq!(
+            doc.edit(DocumentEdit::default().body("# B\n\ntext"))
+                .unwrap(),
+            "\u{feff}---\r\nstatus: open\r\n---\r\n\r\n# B\r\n\r\ntext\r\n"
+        );
+        assert_eq!(
+            doc.edit(DocumentEdit::default().set("area", "core"))
+                .unwrap(),
+            "\u{feff}---\r\nstatus: open\r\narea: core\r\n---\r\n\r\n# Old\r\n"
+        );
+    }
+
+    #[test]
+    fn parse_reads_more_crlf_and_byte_order_mark_forms() {
+        assert_eq!(split("---\r\n---"), Some(("", "")));
+        assert_eq!(
+            split("\u{feff}---\r\na: 1\r\n---\r\n# T\r\n"),
+            Some(("a: 1", "# T\r\n"))
+        );
+        let err = IssueDocument::parse_at(Path::new("1-t.md"), "\u{feff}# T\n").unwrap_err();
+        assert_eq!(err.to_string(), "no frontmatter in 1-t.md");
+    }
+
+    #[test]
+    fn an_edit_of_a_file_that_mixes_line_breaks_adds_no_blank_line() {
+        let doc = IssueDocument::parse("---\r\nstatus: open\nlabels: []\n---\n\n# T\n").unwrap();
+        let mut edit = DocumentEdit::default();
+        edit.set("assignee", "bob").title("New");
+        let updated = doc.edit(&edit).unwrap();
+        let fm = IssueDocument::parse(&updated).unwrap().frontmatter();
+        assert!(
+            fm.split('\n').all(|l| !l.trim_end_matches('\r').is_empty()),
+            "{updated:?}"
+        );
+    }
+
+    #[test]
+    fn edits_write_crlf_text_into_an_lf_file_with_lf() {
+        let doc = IssueDocument::parse("---\nstatus: open\n---\n\n# T\n").unwrap();
+        assert_eq!(
+            doc.edit(DocumentEdit::default().append("a\r\nb\rc"))
+                .unwrap(),
+            "---\nstatus: open\n---\n\n# T\n\na\nb\nc\n"
+        );
+    }
+
+    #[test]
     fn append_to_body_adds_text_after_one_blank_line() {
         assert_eq!(
-            append("---\na: 1\n---\n\n# T\n\nbody\n", "more"),
+            append("---\na: 1\n---\n\n# T\n\nbody\n", "more", "\n"),
             "---\na: 1\n---\n\n# T\n\nbody\n\nmore\n"
         );
     }
@@ -372,7 +520,7 @@ mod tests {
     #[test]
     fn append_to_body_after_a_frontmatter_with_no_body() {
         assert_eq!(
-            append("---\na: 1\n---\n", "more"),
+            append("---\na: 1\n---\n", "more", "\n"),
             "---\na: 1\n---\n\nmore\n"
         );
     }
@@ -380,7 +528,7 @@ mod tests {
     #[test]
     fn append_to_body_drops_extra_newlines_around_the_join() {
         assert_eq!(
-            append("---\na: 1\n---\n\nbody\n\n\n", "\n\nmore\n\n"),
+            append("---\na: 1\n---\n\nbody\n\n\n", "\n\nmore\n\n", "\n"),
             "---\na: 1\n---\n\nbody\n\nmore\n"
         );
     }
@@ -388,7 +536,7 @@ mod tests {
     #[test]
     fn append_to_body_keeps_inner_blank_lines_and_headings_of_the_text() {
         assert_eq!(
-            append("---\na: 1\n---\n\nbody", "# Log\n\nline"),
+            append("---\na: 1\n---\n\nbody", "# Log\n\nline", "\n"),
             "---\na: 1\n---\n\nbody\n\n# Log\n\nline\n"
         );
     }
@@ -402,6 +550,11 @@ mod tests {
             "---\ntype: Issue\nschema_version: 1\nstatus: open\npriority: high\narea: core\nlabels: [bug]\n---\n\n# T\n\ntext\n"
         );
         assert_eq!(
+            IssueDocument::new_file("low", "T", Some("x\r\ny\rz"), &DocumentEdit::default())
+                .unwrap(),
+            "---\ntype: Issue\nschema_version: 1\nstatus: open\npriority: low\narea:\nlabels: []\n---\n\n# T\n\nx\ny\nz\n"
+        );
+        assert_eq!(
             IssueDocument::new_file("low", "T", Some(""), &DocumentEdit::default()).unwrap(),
             "---\ntype: Issue\nschema_version: 1\nstatus: open\npriority: low\narea:\nlabels: []\n---\n\n# T\n\n"
         );
@@ -410,11 +563,11 @@ mod tests {
     #[test]
     fn replace_or_prepend_heading_replaces_or_adds_the_title() {
         assert_eq!(
-            replace_or_prepend_heading("# Old\n\nbody\n", "New"),
+            replace_or_prepend_heading("# Old\n\nbody\n", "New", "\n"),
             "# New\n\nbody\n"
         );
         assert_eq!(
-            replace_or_prepend_heading("no heading\n", "Title"),
+            replace_or_prepend_heading("no heading\n", "Title", "\n"),
             "# Title\n\nno heading\n"
         );
     }
@@ -429,22 +582,25 @@ mod tests {
             ("#\n\n# Later\n", "# New\n\n# Later\n"),
         ] {
             assert_eq!(
-                replace_or_prepend_heading(body, "New"),
+                replace_or_prepend_heading(body, "New", "\n"),
                 expected,
                 "{body:?}"
             );
         }
-        assert_eq!(replace_or_prepend_heading("# Old\n", "C #"), "# C # #\n");
+        assert_eq!(
+            replace_or_prepend_heading("# Old\n", "C #", "\n"),
+            "# C # #\n"
+        );
     }
 
     #[test]
     fn replace_or_prepend_heading_skips_code_blocks() {
         assert_eq!(
-            replace_or_prepend_heading("```\n# c\n```\n\n# Old\n", "New"),
+            replace_or_prepend_heading("```\n# c\n```\n\n# Old\n", "New", "\n"),
             "```\n# c\n```\n\n# New\n"
         );
         assert_eq!(
-            replace_or_prepend_heading("```\n# c\n```\n", "T"),
+            replace_or_prepend_heading("```\n# c\n```\n", "T", "\n"),
             "# T\n\n```\n# c\n```\n"
         );
     }

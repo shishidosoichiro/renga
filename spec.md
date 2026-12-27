@@ -54,6 +54,8 @@ Use `renga update <ID> --dir=true` to expand a flat file to a directory, and `--
 
 The frontmatter starts with a `---` line at the very start of the file and ends at the next line that is exactly `---`. A line that only starts with `---`, such as `----`, does not end it.
 
+Lines may end in LF or CRLF, and the file may start with a byte order mark (BOM). When renga edits a file, it keeps the BOM. In a file whose lines all end the same way, every line renga adds or changes uses that line break, and lines renga does not change keep theirs. In a file that mixes the two, the lines renga writes in the frontmatter may end either way. Line breaks (LF, CRLF, or CR) in a title, body, or appended text you pass in are converted to the line break of the opening `---` line. New files are written with LF and no BOM.
+
 ```markdown
 ---
 type: Issue                 # optional (absent in files created before this field was introduced)
@@ -191,7 +193,7 @@ renga help [command]
 
 Labels are written as a one-line YAML list (`labels: [bug, 'a: b']`). renga quotes a label when YAML might read it as something other than that string, such as `a: b`, `:x`, `#x`, `true`, `yes`, or an empty string; ordinary labels such as `bug` or `found_at:0.17.0` are written without quotes. A label must not contain `,`, `[`, `]`, `{`, `}`, or a line break.
 
-renga edits frontmatter as YAML, not as lines of text. A field may be written in any YAML style — for example `labels` as a block list (`- a` on separate lines) — and renga replaces the whole value when it changes that field. Comments, key order, keys renga does not know, and the formatting of fields it does not change are kept. If the frontmatter is not valid YAML, holds no keys, or uses CRLF line endings, `update`, `done`, `pending`, `in-progress`, and `reopen` fail without changing or moving the file. The status changes also fail when the file cannot be read as an issue, for example because `priority` has an unknown value or the file has no frontmatter. The error names the file and the problem; fix the file and run the command again.
+renga edits frontmatter as YAML, not as lines of text. A field may be written in any YAML style — for example `labels` as a block list (`- a` on separate lines) — and renga replaces the whole value when it changes that field. Comments, key order, keys renga does not know, and the formatting of fields it does not change are kept. If the frontmatter is not valid YAML or holds no keys, `update`, `done`, `pending`, `in-progress`, and `reopen` fail without changing or moving the file. The status changes also fail when the file cannot be read as an issue, for example because `priority` has an unknown value or the file has no frontmatter. The error names the file and the problem; fix the file and run the command again.
 
 `renga list --count` prints only the number of matching issues, as a single line. It exits with 0 even when the number is 0, so scripts compare the number rather than the exit code (`[ "$(renga list --label inbox --count)" -eq 0 ]`). It cannot be combined with `--json`.
 

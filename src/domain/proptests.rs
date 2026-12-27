@@ -92,7 +92,7 @@ fn body_with_any_line_breaks() -> impl Strategy<Value = String> {
         .prop_map(|(body, line_break)| body.replace('\n', line_break))
 }
 
-/// An issue file with LF line endings and no BOM, the form renga edits now.
+/// An issue file with LF line endings and no BOM, the form renga writes.
 fn issue_file() -> impl Strategy<Value = (String, String, String)> {
     (frontmatter(), body()).prop_map(|(fm, body)| (format!("---\n{fm}---\n{body}"), fm, body))
 }
@@ -204,7 +204,7 @@ proptest! {
 
     #[test]
     fn a_status_change_made_twice_is_the_same_as_once(
-        (content, _, _) in issue_file(),
+        content in any_issue_file(),
         status in status(),
     ) {
         if let Ok(once) = set_status(&content, status) {
@@ -278,7 +278,8 @@ proptest! {
         body in body_with_any_line_breaks(),
         title in "[a-z]{1,8}",
     ) {
-        let body = body.trim_start_matches('\n');
+        // renga drops the blank lines between the frontmatter and the body.
+        let body = body.trim_start_matches(['\r', '\n']);
         let content = format!("---\n{fm}---\n\n{body}");
         let updated = set_title(&content, &title).map_err(|e| TestCaseError::fail(format!("{e:#}")))?;
         let new_body = IssueDocument::parse(&updated)
@@ -294,6 +295,50 @@ proptest! {
                 prop_assert!(new_body.ends_with(&body[h.lines.end..]), "{:?} -> {:?}", body, new_body);
             }
             None => prop_assert!(new_body.ends_with(body), "{:?} -> {:?}", body, new_body),
+        }
+    }
+
+    #[test]
+    fn an_edit_keeps_the_line_breaks_and_the_byte_order_mark(
+        content in any_issue_file(),
+        status in status(),
+        title in "[a-z]{1,8}",
+        text in "[a-z\r\n]{0,12}",
+    ) {
+        let mut edit = DocumentEdit::default();
+        edit.status(status, NOW).title(title.as_str()).append(text.as_str());
+        if let Ok(updated) = edited(&content, &edit) {
+            let lone_lf = |s: &str| s.matches('\n').count() - s.matches("\r\n").count();
+            if content.trim_start_matches('\u{feff}').starts_with("---\r\n") {
+                prop_assert_eq!(lone_lf(&updated), 0, "{:?}", updated);
+            } else {
+                prop_assert!(!updated.contains('\r'), "{:?}", updated);
+            }
+            prop_assert_eq!(updated.starts_with('\u{feff}'), content.starts_with('\u{feff}'));
+        }
+    }
+
+    #[test]
+    fn crlf_and_a_byte_order_mark_do_not_change_what_is_read(
+        (content, _, _) in issue_file(),
+        crlf in any::<bool>(),
+        bom in any::<bool>(),
+    ) {
+        let mut other = if crlf { content.replace('\n', "\r\n") } else { content.clone() };
+        if bom {
+            other.insert(0, '\u{feff}');
+        }
+        match (parse(&content), parse(&other)) {
+            (Ok(a), Ok(b)) => {
+                prop_assert_eq!(a.status, b.status);
+                prop_assert_eq!(a.priority, b.priority);
+                prop_assert_eq!(a.area, b.area);
+                prop_assert_eq!(a.labels, b.labels);
+                prop_assert_eq!(a.milestone, b.milestone);
+                prop_assert_eq!(a.title, b.title);
+            }
+            (Err(_), Err(_)) => {}
+            (a, b) => prop_assert!(false, "{:?} vs {:?}", a.map(|_| ()), b.map(|_| ())),
         }
     }
 }

@@ -5299,20 +5299,30 @@ fn update_keeps_the_body_after_a_line_that_only_starts_with_three_dashes() {
 }
 
 #[test]
-fn update_says_a_crlf_file_cannot_be_read() {
+fn update_keeps_crlf_line_breaks_and_a_byte_order_mark() {
     let dir = setup();
-    let original = "---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n";
     let path = dir.path().join("issues/open/1-crlf.md");
-    fs::write(&path, original).unwrap();
+    fs::write(
+        &path,
+        "\u{feff}---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n",
+    )
+    .unwrap();
     renga(&dir)
-        .args(["update", "1", "--priority", "high"])
+        .args([
+            "update",
+            "1",
+            "New",
+            "--priority",
+            "high",
+            "--append",
+            "a\nb",
+        ])
         .assert()
-        .failure()
-        .stderr(predicate::str::contains(
-            "frontmatter with CRLF line endings cannot be read in ",
-        ))
-        .stderr(predicate::str::contains("1-crlf.md"));
-    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        .success();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "\u{feff}---\r\nstatus: open\r\npriority: high\r\n---\r\n\r\n# New\r\n\r\na\r\nb\r\n"
+    );
 }
 
 const INVALID_YAML: &str = "---\nnot: valid: yaml: [\n---\n\n# Bad\n";
@@ -5333,9 +5343,53 @@ fn assert_transition_refuses(cmd: &str, from: &str, content: &str, reason: &str)
 }
 
 #[test]
-fn done_refuses_a_crlf_file() {
-    let crlf = "---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n";
-    assert_transition_refuses("done", "open", crlf, "CRLF");
+fn list_validate_and_migrate_read_a_crlf_file_with_a_byte_order_mark() {
+    let dir = setup();
+    let path = dir.path().join("issues/open/1-crlf.md");
+    fs::write(
+        &path,
+        "\u{feff}---\r\nstatus: open\r\npriority: high\r\n---\r\n\r\n# Crlf title\r\n",
+    )
+    .unwrap();
+    renga(&dir)
+        .args(["list"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Crlf title"))
+        .stdout(predicate::str::contains("high"));
+    renga(&dir).args(["validate"]).assert().success();
+    renga(&dir).args(["migrate"]).assert().success();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "\u{feff}---\r\ntype: Issue\r\nstatus: open\r\npriority: high\r\n---\r\n\r\n# Crlf title\r\n"
+    );
+}
+
+#[test]
+fn create_writes_line_breaks_in_the_body_as_lf() {
+    let dir = setup();
+    renga(&dir)
+        .args(["create", "T", "--body", "x\r\ny\rz"])
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/open/1-t.md")).unwrap();
+    assert!(content.ends_with("# T\n\nx\ny\nz\n"), "{content:?}");
+}
+
+#[test]
+fn done_moves_a_crlf_file_and_keeps_its_line_breaks() {
+    let dir = setup();
+    fs::write(
+        dir.path().join("issues/open/1-crlf.md"),
+        "---\r\nstatus: open\r\n---\r\n\r\n# Crlf\r\n",
+    )
+    .unwrap();
+    renga(&dir).args(["done", "1"]).assert().success();
+    let content = fs::read_to_string(dir.path().join("issues/done/1-crlf.md")).unwrap();
+    assert_eq!(
+        masked(&content),
+        "---\r\nstatus: done\r\nclosed_at: <now>\r\n---\r\n\r\n# Crlf\r\n"
+    );
 }
 
 #[test]
@@ -5345,8 +5399,6 @@ fn done_refuses_frontmatter_that_is_not_an_issue() {
     assert_transition_refuses("done", "open", "# No frontmatter\n", "no frontmatter");
     let duplicate = "---\nstatus: open\nstatus: open\n---\n\n# Bad\n";
     assert_transition_refuses("done", "open", duplicate, "duplicate");
-    let bom = "\u{feff}---\nstatus: open\n---\n\n# Bad\n";
-    assert_transition_refuses("done", "open", bom, "no frontmatter");
 }
 
 #[test]
