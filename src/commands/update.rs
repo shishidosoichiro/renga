@@ -10,9 +10,10 @@ use crate::{
     domain::document::DocumentEdit, domain::document::IssueDocument, domain::label::validate_label,
     domain::label::validate_label_chars, domain::markdown::heading_line,
     domain::markdown::title_heading, store::find::find_editable_issue, store::find::parse_issue,
-    store::find::read_issue_file, store::layout::validate_area_for_group_by,
-    store::write::convert_dir_to_flat, store::write::convert_flat_to_dir,
-    store::write::relocate_issue, store::Context, store::FbimError,
+    store::find::read_issue_file, store::layout::file_stem_title,
+    store::layout::validate_area_for_group_by, store::write::convert_dir_to_flat,
+    store::write::convert_flat_to_dir, store::write::relocate_issue, store::Context,
+    store::FbimError,
 };
 
 #[derive(Deserialize)]
@@ -131,7 +132,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
     if let Some(body_text) = &input.body {
         // A body without a title heading keeps the title: the new one when
         // `--title` is given too, otherwise the current heading, or one made
-        // from the file name.
+        // from the file name, or the directory name of a directory issue.
         let body_with_title = if has_heading(body_text) {
             body_text.clone()
         } else {
@@ -145,10 +146,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
                     .to_string(),
                 None => title_heading(doc.body())
                     .map(|h| h.source(doc.body()).to_string())
-                    .unwrap_or_else(|| {
-                        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("issue");
-                        format!("# {stem}")
-                    }),
+                    .unwrap_or_else(|| heading_line(&file_stem_title(&path))),
             };
             format!("{heading}\n\n{}", trim_blank_lines(body_text))
         };

@@ -3454,6 +3454,37 @@ fn update_title_on_a_file_without_a_body_writes_only_the_heading() {
 }
 
 #[test]
+fn update_body_without_a_heading_names_a_flat_issue_after_its_file() {
+    let dir = setup();
+    let path = dir.path().join("issues/open/1-no-title.md");
+    fs::write(&path, "---\nstatus: open\n---\n\nno heading\n").unwrap();
+    renga(&dir)
+        .args(["update", "1", "--body", "text"])
+        .assert()
+        .success();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "---\nstatus: open\n---\n\n# 1-no-title\n\ntext\n"
+    );
+}
+
+#[test]
+fn update_body_without_a_heading_names_a_directory_issue_after_its_directory() {
+    let dir = setup();
+    let readme = dir.path().join("issues/open/1-with-files/README.md");
+    fs::create_dir_all(readme.parent().unwrap()).unwrap();
+    fs::write(&readme, "---\nstatus: open\n---\n\nno heading\n").unwrap();
+    renga(&dir)
+        .args(["update", "1", "--body", "text"])
+        .assert()
+        .success();
+    assert_eq!(
+        fs::read_to_string(&readme).unwrap(),
+        "---\nstatus: open\n---\n\n# 1-with-files\n\ntext\n"
+    );
+}
+
+#[test]
 fn update_title_and_body_together() {
     let dir = setup();
     renga(&dir).args(["create", "Original"]).assert().success();

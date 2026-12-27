@@ -136,8 +136,9 @@ level-1 headings. A `#` line inside a code block, an HTML block such as a
 comment, a block quote, or a list item is not the title, so a shell comment in
 a code block is never taken as the title. The title is the heading's text as
 written, without the `#` marks, with spaces trimmed from the ends of each line;
-the lines of a setext heading are joined with one space. Falls back to the file
-stem if there is no heading or the heading has no text.
+the lines of a setext heading are joined with one space. If there is no heading
+or the heading has no text, the title is the file name without `.md`, or the
+directory name for a directory-based issue.
 
 Changing the title (`renga update <ID> <title>`) rewrites only the lines of
 that heading, as `# <title>`, and keeps their line break. A body without a
@@ -208,7 +209,9 @@ or field flags; `<ID>` remains the issue selector.
 
 `--body` replaces the body. If the new body has a level-1 heading (see Title), that heading
 becomes the title, and a title (the positional argument or the JSON `title`
-field) cannot be passed with it. `--append` adds text to the end of the file
+field) cannot be passed with it. A new body without such a heading keeps the
+title: renga puts the current heading in front of it, or, when the issue has
+none, a heading made from the file or directory name (see Title). `--append` adds text to the end of the file
 instead, after one blank line, and leaves the frontmatter and the existing body
 unchanged. Text that holds only whitespace is rejected. `--body` and `--append`
 cannot be combined.
