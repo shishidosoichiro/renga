@@ -14,7 +14,8 @@ use proptest::prelude::*;
 
 use crate::domain::{
     document::{DocumentEdit, IssueDocument},
-    issue::{first_heading, Issue, Status},
+    issue::{title_or, Issue, Status},
+    markdown::{heading_line, title_heading},
 };
 
 const NOW: &str = "2026-12-18T09:00:00+09:00";
@@ -53,6 +54,10 @@ const BODY: &[&str] = &[
     "> # quoted",
     "- # listed",
     "#not a heading",
+    "####### ",
+    "#5 crash",
+    "# \\!",
+    "# ends with #",
     "Setext",
     "===",
     "日本語",
@@ -78,6 +83,13 @@ fn body() -> impl Strategy<Value = String> {
             }
             body
         })
+}
+
+/// A body whose lines end in LF, CRLF, or CR alone, all of which CommonMark
+/// reads as line breaks.
+fn body_with_any_line_breaks() -> impl Strategy<Value = String> {
+    (body(), proptest::sample::select(&["\n", "\r\n", "\r"][..]))
+        .prop_map(|(body, line_break)| body.replace('\n', line_break))
 }
 
 /// An issue file with LF line endings and no BOM, the form renga edits now.
@@ -146,7 +158,7 @@ proptest! {
     #[test]
     fn reading_any_text_does_not_panic(text in any::<String>()) {
         let _ = IssueDocument::parse(&text);
-        let _ = first_heading(&text);
+        let _ = title_heading(&text);
         let _ = parse(&text);
         let _ = set_status(&text, Status::Done);
         let _ = set_milestone(&text, "v1");
@@ -156,7 +168,7 @@ proptest! {
     #[test]
     fn reading_and_editing_an_issue_file_does_not_panic(content in any_issue_file()) {
         let _ = IssueDocument::parse(&content);
-        let _ = first_heading(&content);
+        let _ = title_heading(&content);
         let _ = parse(&content);
         let _ = set_status(&content, Status::Done);
         let _ = set_milestone(&content, "v1");
@@ -218,21 +230,15 @@ proptest! {
         let body = IssueDocument::parse(&updated)
             .map_err(|e| TestCaseError::fail(format!("{e}\n{updated:?}")))?
             .body();
-        let expected = format!("# {title}");
-        prop_assert_eq!(first_heading(body), Some(expected.as_str()));
+        let expected = heading_line(&title);
+        prop_assert_eq!(title_heading(body).map(|h| h.source(body)), Some(expected.as_str()));
     }
 
     #[test]
     fn setting_a_title_twice_is_the_same_as_once(
-        // Known bug, tracked in #330: prepending a heading keeps a body that
-        // does not end with a newline as it is, but replacing the heading
-        // adds the newline, so the second call differs. Until it is fixed,
-        // only bodies that end with a newline are tried.
-        fm in frontmatter(),
-        body in body().prop_map(|b| if b.is_empty() || b.ends_with('\n') { b } else { b + "\n" }),
+        (content, _, _) in issue_file(),
         title in "[ -~]{1,20}",
     ) {
-        let content = format!("---\n{fm}---\n{body}");
         let once = set_title(&content, &title).map_err(|e| TestCaseError::fail(format!("{e:#}")))?;
         prop_assert_eq!(set_title(&once, &title).ok(), Some(once));
     }
@@ -251,5 +257,43 @@ proptest! {
             .and_then(|c| set_title(&c, &title))
             .and_then(|c| edited(&c, DocumentEdit::default().append(text.as_str())));
         prop_assert_eq!(together.ok(), one_at_a_time.ok());
+    }
+
+    #[test]
+    fn a_set_title_reads_back_as_the_title(
+        (content, _, _) in issue_file(),
+        // A `:` could make a legacy `# 12: title` heading.
+        title in "[^:\\p{C}]{1,20}".prop_filter("not blank", |t| !t.trim().is_empty()),
+    ) {
+        let updated = set_title(&content, &title).map_err(|e| TestCaseError::fail(format!("{e:#}")))?;
+        let body = IssueDocument::parse(&updated)
+            .map_err(|e| TestCaseError::fail(format!("{e}\n{updated:?}")))?
+            .body();
+        prop_assert_eq!(title_or(body, "fallback"), title.trim());
+    }
+
+    #[test]
+    fn a_title_change_keeps_everything_but_the_heading(
+        fm in frontmatter(),
+        body in body_with_any_line_breaks(),
+        title in "[a-z]{1,8}",
+    ) {
+        let body = body.trim_start_matches('\n');
+        let content = format!("---\n{fm}---\n\n{body}");
+        let updated = set_title(&content, &title).map_err(|e| TestCaseError::fail(format!("{e:#}")))?;
+        let new_body = IssueDocument::parse(&updated)
+            .map_err(|e| TestCaseError::fail(format!("{e}\n{updated:?}")))?
+            .body()
+            .strip_prefix('\n')
+            .unwrap_or_default();
+        match title_heading(body) {
+            // Only the lines of the heading change; everything before and
+            // after them is kept byte for byte, line breaks included.
+            Some(h) => {
+                prop_assert!(new_body.starts_with(&body[..h.lines.start]), "{:?} -> {:?}", body, new_body);
+                prop_assert!(new_body.ends_with(&body[h.lines.end..]), "{:?} -> {:?}", body, new_body);
+            }
+            None => prop_assert!(new_body.ends_with(body), "{:?} -> {:?}", body, new_body),
+        }
     }
 }

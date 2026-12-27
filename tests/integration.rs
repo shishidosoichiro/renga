@@ -3201,7 +3201,7 @@ fn update_rejects_a_title_with_a_body_that_has_its_own_heading() {
         .assert()
         .failure()
         .stderr(predicate::str::contains(
-            "a title cannot be combined with a body that has its own `# ` heading",
+            "a title cannot be combined with a body that has its own level-1 heading",
         ));
     renga(&dir)
         .args(["update", "1", "--json"])
@@ -3342,6 +3342,78 @@ fn update_body_preserves_existing_title() {
             "\n",
             "description without heading\n",
         )
+    );
+}
+
+#[test]
+fn the_title_is_the_first_top_level_heading_as_commonmark_reads_it() {
+    let dir = setup();
+    let path = dir.path().join("issues/open/1-t.md");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    for (body, title) in [
+        ("<!--\n# draft\n-->\n\n# Real\n", "Real"),
+        ("> # quoted\n\n- # listed\n\n# Real\n", "Real"),
+        ("   # Indented ##\n", "Indented"),
+        ("Setext\n===\n\ntext\n", "Setext"),
+    ] {
+        fs::write(&path, format!("---\nstatus: open\n---\n\n{body}")).unwrap();
+        renga(&dir)
+            .args(["show", "1", "--json"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(format!("\"title\": \"{title}\"")));
+    }
+}
+
+#[test]
+fn update_title_replaces_only_the_heading_lines() {
+    let dir = setup();
+    let path = dir.path().join("issues/open/1-t.md");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    for (body, expected) in [
+        // A `#` line inside a comment is left alone, and the other lines
+        // keep their CRLF line breaks.
+        (
+            "<!--\n# draft\n-->\n\n  # Old #\r\n\r\ntext\r\n",
+            "<!--\n# draft\n-->\n\n# New\r\n\r\ntext\r\n",
+        ),
+        ("Old\n===\n\ntext\n", "# New\n\ntext\n"),
+        ("text\n\n# Old", "text\n\n# New"),
+        // Lines that end in CR alone are lines too.
+        ("intro\r# Old\rrest\r", "intro\r# New\rrest\r"),
+        // An empty `#` heading is the heading to replace.
+        ("#\n\n# Later\n", "# New\n\n# Later\n"),
+    ] {
+        fs::write(&path, format!("---\nstatus: open\n---\n\n{body}")).unwrap();
+        renga(&dir).args(["update", "1", "New"]).assert().success();
+        let content = fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            content,
+            format!("---\nstatus: open\n---\n\n{expected}"),
+            "{body:?}"
+        );
+    }
+}
+
+#[test]
+fn update_body_finds_its_heading_as_commonmark_reads_it() {
+    let dir = setup();
+    renga(&dir).args(["create", "Original"]).assert().success();
+    // A setext heading is a heading, so a title cannot come with it.
+    renga(&dir)
+        .args(["update", "1", "New", "--body", "Notes\n===\n\ntext"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("its own level-1 heading"));
+    // A `#` line inside a comment is not, so the title goes in front.
+    renga(&dir)
+        .args(["update", "1", "New", "--body", "<!--\n# draft\n-->"])
+        .assert()
+        .success();
+    let content = fs::read_to_string(dir.path().join("issues/open/1-original.md")).unwrap();
+    assert!(
+        content.ends_with("---\n\n# New\n\n<!--\n# draft\n-->\n"),
+        "{content:?}"
     );
 }
 

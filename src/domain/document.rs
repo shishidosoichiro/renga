@@ -11,7 +11,8 @@ use anyhow::Result;
 
 use crate::domain::{
     frontmatter::{edit_yaml, has_type_key, FieldEdit, ISSUE_TYPE},
-    issue::{heading_index, Status},
+    issue::Status,
+    markdown::{heading_line, title_heading},
 };
 
 /// Why the text of a file has no frontmatter to split off.
@@ -156,8 +157,9 @@ impl<'a> IssueDocument<'a> {
             Some(b) if !b.is_empty() => format!("\n{b}\n"),
             _ => "\n".to_string(),
         };
+        let heading = heading_line(title);
         let skeleton = format!(
-            "---\ntype: {ISSUE_TYPE}\nschema_version: 1\nstatus: open\npriority: {priority}\narea:\nlabels: []\n---\n\n# {title}\n{body_section}"
+            "---\ntype: {ISSUE_TYPE}\nschema_version: 1\nstatus: open\npriority: {priority}\narea:\nlabels: []\n---\n\n{heading}\n{body_section}"
         );
         IssueDocument::parse(&skeleton)?.edit(edit)
     }
@@ -206,8 +208,8 @@ impl DocumentEdit {
         self
     }
 
-    /// Replace the first `# ` heading of the body with `# {title}`, or put
-    /// the heading before the body when it has none.
+    /// Replace the title heading of the body with a `# ` heading for
+    /// `title`, or put the heading before the body when it has none.
     pub(crate) fn title(&mut self, title: impl Into<String>) -> &mut Self {
         self.title = Some(title.into());
         self
@@ -229,21 +231,23 @@ impl DocumentEdit {
     }
 }
 
-/// Replace the first `# Heading` line in `body` (see
-/// [`first_heading`](crate::domain::issue::first_heading)) with `# {title}`.
+/// Replace the lines of the title heading of `body` (see [`title_heading`])
+/// with the heading line for `title` (see [`heading_line`]), keeping the line
+/// break after them.
 ///
-/// If no heading exists, prepends `# {title}\n\n` to the body.
+/// If no heading exists, prepends the heading line and a blank line to the
+/// body.
 fn replace_or_prepend_heading(body: &str, title: &str) -> String {
-    let heading = format!("# {title}");
-    let Some(index) = heading_index(body) else {
+    let heading = heading_line(title);
+    let Some(h) = title_heading(body) else {
         return format!("{heading}\n\n{body}");
     };
-    let mut out = String::with_capacity(body.len() + heading.len());
-    for (i, line) in body.lines().enumerate() {
-        out.push_str(if i == index { &heading } else { line });
-        out.push('\n');
-    }
-    out
+    let line_break = &body[h.lines.clone()][h.source(body).len()..];
+    format!(
+        "{}{heading}{line_break}{}",
+        &body[..h.lines.start],
+        &body[h.lines.end..]
+    )
 }
 
 /// Appends `text` to the end of `content`, after one blank line.
@@ -413,6 +417,24 @@ mod tests {
             replace_or_prepend_heading("no heading\n", "Title"),
             "# Title\n\nno heading\n"
         );
+    }
+
+    #[test]
+    fn replace_or_prepend_heading_changes_only_the_heading_lines() {
+        for (body, expected) in [
+            ("a\r\n# Old\r\nb\r\n", "a\r\n# New\r\nb\r\n"),
+            ("a\r# Old\rb\r", "a\r# New\rb\r"),
+            ("a\n\n# Old", "a\n\n# New"),
+            ("Old\n===\n\nb\n", "# New\n\nb\n"),
+            ("#\n\n# Later\n", "# New\n\n# Later\n"),
+        ] {
+            assert_eq!(
+                replace_or_prepend_heading(body, "New"),
+                expected,
+                "{body:?}"
+            );
+        }
+        assert_eq!(replace_or_prepend_heading("# Old\n", "C #"), "# C # #\n");
     }
 
     #[test]

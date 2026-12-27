@@ -126,11 +126,24 @@ The fields are optional. An issue created before renga recorded them has none of
 
 ## Title
 
-**The title is extracted from the first `# Heading` line in the body — not from frontmatter.**
+**The title is the text of the body's first level-1 heading — not a frontmatter field.**
 
-A `# ` line inside a fenced code block (opened by ```` ``` ```` or `~~~`, as in
-CommonMark) is not a heading, so a shell comment in a code block is never taken
-as the title. Falls back to the file stem if no heading is found.
+Headings are read as in CommonMark. Both `# Title` (indented by up to three
+spaces, with or without closing `#` marks) and a line underlined with `===` are
+level-1 headings. A `#` line inside a code block, an HTML block such as a
+comment, a block quote, or a list item is not the title, so a shell comment in
+a code block is never taken as the title. The title is the heading's text as
+written, without the `#` marks, with spaces trimmed from the ends of each line;
+the lines of a setext heading are joined with one space. Falls back to the file
+stem if there is no heading or the heading has no text.
+
+Changing the title (`renga update <ID> <title>`) rewrites only the lines of
+that heading, as `# <title>`, and keeps their line break. A body without a
+heading gets `# <title>` and a blank line in front of it.
+
+Whenever renga writes a title (`create` and `update`) and the last word of the
+title is made only of `#` marks, as in `C #`, it adds ` #` after the title
+(`# C # #`), so that the heading reads back as the same title.
 
 ## Issue file template
 
@@ -191,7 +204,7 @@ are `title`, `priority`, `area`, `status`, `milestone`, `assignee`, `labels`,
 `add_labels`, `remove_labels`, `body`, and `append`. It cannot be combined with positional
 or field flags; `<ID>` remains the issue selector.
 
-`--body` replaces the body. If the new body has a `# ` heading line (see Title), that heading
+`--body` replaces the body. If the new body has a level-1 heading (see Title), that heading
 becomes the title, and a title (the positional argument or the JSON `title`
 field) cannot be passed with it. `--append` adds text to the end of the file
 instead, after one blank line, and leaves the frontmatter and the existing body

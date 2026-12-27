@@ -7,12 +7,12 @@ use serde::Deserialize;
 
 use crate::{
     cli::UpdateArgs, commands::now_rfc3339, domain::document::DocumentEdit,
-    domain::document::IssueDocument, domain::issue::first_heading, domain::label::validate_label,
-    domain::label::validate_label_chars, store::find::find_editable_issue,
-    store::find::parse_issue, store::find::read_issue_file,
-    store::layout::validate_area_for_group_by, store::write::convert_dir_to_flat,
-    store::write::convert_flat_to_dir, store::write::relocate_issue, store::Context,
-    store::FbimError,
+    domain::document::IssueDocument, domain::label::validate_label,
+    domain::label::validate_label_chars, domain::markdown::heading_line,
+    domain::markdown::title_heading, store::find::find_editable_issue, store::find::parse_issue,
+    store::find::read_issue_file, store::layout::validate_area_for_group_by,
+    store::write::convert_dir_to_flat, store::write::convert_flat_to_dir,
+    store::write::relocate_issue, store::Context, store::FbimError,
 };
 
 #[derive(Deserialize)]
@@ -129,7 +129,7 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
         edit.title(new_title.as_str());
     }
     if let Some(body_text) = &input.body {
-        // A body without a `# ` heading keeps the title: the new one when
+        // A body without a title heading keeps the title: the new one when
         // `--title` is given too, otherwise the current heading, or one made
         // from the file name.
         let body_with_title = if has_heading(body_text) {
@@ -138,13 +138,13 @@ pub fn run(args: UpdateArgs, ctx: &Context) -> Result<()> {
             let heading = match &input.title {
                 // Only the first line of a title that holds a line break
                 // becomes the heading, as when the heading is read back.
-                Some(title) => format!("# {title}\n")
+                Some(title) => format!("{}\n", heading_line(title))
                     .lines()
                     .next()
                     .unwrap_or("# ")
                     .to_string(),
-                None => first_heading(doc.body())
-                    .map(|l| l.to_string())
+                None => title_heading(doc.body())
+                    .map(|h| h.source(doc.body()).to_string())
                     .unwrap_or_else(|| {
                         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("issue");
                         format!("# {stem}")
@@ -226,9 +226,10 @@ fn read_input(args: UpdateArgs) -> Result<UpdateInput> {
     })
 }
 
-/// Whether `body` has a `# ` heading line, which `--body` uses as the title.
+/// Whether `body` has a title heading (see [`title_heading`]), which
+/// `--body` uses as the title.
 fn has_heading(body: &str) -> bool {
-    first_heading(body).is_some()
+    title_heading(body).is_some()
 }
 
 /// Returns the value of a text argument, reading it from stdin when it is `-`.
@@ -321,7 +322,7 @@ fn validate_input(input: &UpdateInput, group_by: &[String]) -> Result<()> {
     if let (Some(_), Some(body)) = (&input.title, &input.body) {
         if has_heading(body) {
             anyhow::bail!(
-                "a title cannot be combined with a body that has its own `# ` heading; remove one of them"
+                "a title cannot be combined with a body that has its own level-1 heading; remove one of them"
             );
         }
     }

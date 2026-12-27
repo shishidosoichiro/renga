@@ -13,8 +13,8 @@ renga update <ID> --dir=true|false
 renga update <ID> --json
 ```
 
-- `<title>`: Optional positional argument. Updates the `# Heading` line in the body.
-- `--body`: Replaces the body. If the new body has no `# Heading`, the existing title is automatically preserved. If it has one, do not pass a `<title>` too; renga rejects the combination.
+- `<title>`: Optional positional argument. Rewrites the body's first level-1 heading (`# Heading`), or adds one when there is none.
+- `--body`: Replaces the body. If the new body has no level-1 heading (`# Heading`), the existing title is automatically preserved. If it has one, do not pass a `<title>` too; renga rejects the combination.
 - `--body -`: Reads the new body from stdin.
 - `--append`: Adds text to the end of the body after a blank line, without changing the existing body. `--append -` reads the text from stdin. Cannot be combined with `--body`.
 - `--milestone`: Optional. Set the milestone. Pass `--milestone ''` to remove the field.
